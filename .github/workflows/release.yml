@@ -18,6 +18,9 @@ permissions:
 jobs:
   macos:
     runs-on: macos-latest
+    # The signing secrets live in this environment, which waits for the maintainer's approval:
+    # a stolen token or a changed workflow alone cannot publish a signed update.
+    environment: release
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:

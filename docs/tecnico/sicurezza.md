@@ -41,7 +41,10 @@ Skipper lavora sui database di produzione dei clienti. Le scelte qui sotto sono 
 ## Aggiornamenti e rilasci
 
 - L'app installa solo aggiornamenti firmati con la chiave del progetto (`tauri-plugin-updater`, chiave pubblica in `plugins.updater.pubkey`). La chiave privata sta solo nei secrets di GitHub e in una copia offline: chi controlla la release o il traffico non può far installare un binario diverso.
-- `latest.json` e i file arrivano in HTTPS da GitHub. Il workflow di rilascio parte solo dai tag e usa i secrets; quello dei test gira anche sulle pull request, ma senza secrets.
+- `latest.json` e i file arrivano in HTTPS da GitHub. Il workflow dei test gira anche sulle pull request, ma senza secrets; quelli dei collaboratori esterni partono solo dopo l'approvazione del manutentore.
+- Il workflow di rilascio parte solo dai tag `v*` o da un avvio manuale, e le chiavi di firma stanno nell'ambiente `release`. Il job resta in attesa finché il manutentore non approva, quindi un token rubato o un workflow modificato non bastano per pubblicare un aggiornamento firmato.
+- Un ruleset impedisce di cancellare o spostare i tag `v*`, e `main` non accetta force push.
+- Il punto debole resta l'account GitHub del manutentore: 2FA con app o chiave di sicurezza, e pochi token personali con scadenza.
 - L'app è firmata con un certificato self-signed (nessun Team ID, nessuna notarizzazione): Gatekeeper chiede di sbloccarla al primo avvio scaricata dal browser. Gli aggiornamenti successivi arrivano dall'app, senza quarantena.
 
 ## Produzione

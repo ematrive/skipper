@@ -11,11 +11,22 @@ Le versioni pubblicate le costruisce la CI di GitHub (`.github/workflows/release
    3. importa il certificato self-signed in un portachiavi suo e lo rende attendibile per la firma del codice. Non lo passa a `tauri-action` come `APPLE_CERTIFICATE`, perché in quel caso Tauri cerca solo identità Apple (Developer ID…) e non trova un certificato self-signed; gli passa solo il nome (`APPLE_SIGNING_IDENTITY`);
    4. esegue `tauri-action` con `--target universal-apple-darwin`: build, firma dell'app, firma dell'aggiornamento, release GitHub con `.dmg`, `.app.tar.gz`, `.sig` e `latest.json`;
    5. verifica che l'eseguibile contenga arm64 e x86_64 e che la firma sia quella del certificato, non ad-hoc.
-3. Per una prova senza annunciarla alle app: **Actions → Rilascio → Run workflow** con un tag come `v1.47.0-rc.1`. Crea una release **bozza**, che `releases/latest/download/latest.json` non vede.
+3. Il job usa l'ambiente **release** e si ferma in attesa (**Waiting**): parte solo dopo **Review deployments → Approve** del manutentore, dal sito o dall'app mobile di GitHub.
+4. Per una prova senza annunciarla alle app: **Actions → Rilascio → Run workflow** con un tag come `v1.47.0-rc.1`. Crea una release **bozza**, che `releases/latest/download/latest.json` non vede.
 
-### Secrets del repository
+### Secrets e protezioni del repository
 
-In **Settings → Secrets and variables → Actions** di GitHub:
+I secrets di firma stanno nell'**ambiente `release`** (**Settings → Environments → release**), non tra quelli del repository. Così li vede solo il job di rilascio, dopo l'approvazione. L'ambiente:
+- ha come revisore obbligatorio il manutentore;
+- accetta solo i tag `v*` e il branch `main` (per le prove con **Run workflow**).
+
+Per impostarli: `gh secret set NOME --env release -R ematrive/skipper`.
+
+Due ruleset proteggono il resto:
+- i tag `v*` non si cancellano né si spostano, e li crea solo l'amministratore;
+- `main` non si cancella e non accetta force push.
+
+Secrets dell'ambiente `release`:
 
 | Secret | Cosa |
 |---|---|
@@ -82,7 +93,7 @@ Senza account Apple si può firmare sempre con lo **stesso certificato**, speran
    APPLE_SIGNING_IDENTITY="Skipper Firma"
    ```
 
-4. **Esporta** il certificato con la chiave privata (.p12, con una password) e conservalo in un posto sicuro (per esempio un gestore di password): un certificato nuovo, anche con lo stesso nome, è per macOS un'altra app e il Portachiavi richiederebbe di nuovo l'accesso a ogni password. Lo stesso `.p12` va nei secrets di GitHub (`APPLE_CERTIFICATE`, vedi [Secrets del repository](#secrets-del-repository)), così le release della CI hanno la stessa firma delle build fatte sul Mac.
+4. **Esporta** il certificato con la chiave privata (.p12, con una password) e conservalo in un posto sicuro (per esempio un gestore di password): un certificato nuovo, anche con lo stesso nome, è per macOS un'altra app e il Portachiavi richiederebbe di nuovo l'accesso a ogni password. Lo stesso `.p12` va nei secrets di GitHub (`APPLE_CERTIFICATE`, vedi [Secrets del repository](#secrets-e-protezioni-del-repository)), così le release della CI hanno la stessa firma delle build fatte sul Mac.
 5. **Prova**, prima della prima release firmata:
    - fai una build di prova (`ALLOW_UNTAGGED=1 ALLOW_DIRTY=1 pnpm release:mac`), installala, aprila e premi **Consenti sempre** a ogni richiesta del Portachiavi;
    - cambia qualcosa (anche solo una riga di commento), fai una seconda build e installala sopra la prima;
