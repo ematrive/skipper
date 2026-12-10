@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+/* Dark mode follows the .dark class on <html> (light / dark / system, see src/lib/theme.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", Menlo, monospace;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+  font-size: 13px;
+  user-select: none;
+}
+input, textarea, select { user-select: text; }
+
+/* Short, quiet motion: overlays pop in, banners slide down, toasts fade. Off with «Riduci movimento». */
+@keyframes c-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes c-fade { from { opacity: 0; } }
+@keyframes c-slide-down { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes c-rise { from { opacity: 0; transform: translateY(8px); } }
+.anim-pop { animation: c-pop 120ms ease-out; }
+.anim-fade { animation: c-fade 140ms ease-out; }
+.anim-slide-down { animation: c-slide-down 160ms ease-out; }
+.anim-toast { animation: c-rise 180ms ease-out; }
+/* Brave mode: a red frame that breathes over a terminal while passwordless sudo is on (a still
+   frame with «Riduci movimento»), a flickering flame, the flame lighting up and going out. */
+@keyframes brave-breathe { 0%, 100% { box-shadow: inset 0 0 0 2px rgb(220 38 38 / 0.5), inset 0 0 12px rgb(220 38 38 / 0.15); } 50% { box-shadow: inset 0 0 0 2px rgb(220 38 38 / 0.95), inset 0 0 28px rgb(220 38 38 / 0.35); } }
+.brave-frame::after { content: ""; position: absolute; inset: 0; z-index: 30; pointer-events: none; box-shadow: inset 0 0 0 2px rgb(220 38 38 / 0.8); animation: brave-breathe 3s ease-in-out infinite; }
+@keyframes brave-flicker { 0%, 100% { opacity: 1; } 45% { opacity: 0.6; } 55% { opacity: 0.85; } }
+.brave-flicker { animation: brave-flicker 2.4s ease-in-out infinite; }
+@keyframes brave-ignite { 0% { transform: scale(0.2) rotate(-12deg); opacity: 0; filter: drop-shadow(0 0 0 rgb(251 191 36 / 0)); } 55% { transform: scale(1.6) rotate(6deg); opacity: 1; filter: drop-shadow(0 0 6px rgb(251 191 36)); } 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgb(251 191 36 / 0)); } }
+.brave-ignite { animation: brave-ignite 650ms ease-out; }
+@keyframes brave-out { to { opacity: 0; transform: translateY(6px) scale(0.9); filter: grayscale(1); } }
+.brave-out { animation: brave-out 450ms ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+@layer components {
+/* Plain tables with user-resizable columns (see useTableColumns). */
+.rtable {
+  table-layout: fixed;
+  min-width: 100%;
+}
+.rtable > thead > tr > th {
+  position: relative;
+}
+.rtable > * > tr > th,
+.rtable > * > tr > td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.field {
+  @apply w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 outline-none
+    focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20
+    dark:border-zinc-700 dark:bg-zinc-900;
+}
+/* Native selects ignore padding on macOS (shorter than inputs): draw our own chevron so
+   every .field has the same height. */
+select.field {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 1.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 14px;
+}
+input[type="number"].field { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"].field::-webkit-inner-spin-button,
+input[type="number"].field::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.label { @apply mb-1 block text-xs font-medium text-zinc-500 dark:text-zinc-400; }
+.btn {
+  @apply inline-flex shrink-0 items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-medium whitespace-nowrap
+    hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800;
+}
+.btn-primary { @apply border-sky-600 bg-sky-600 text-white hover:bg-sky-700 dark:border-sky-600 dark:bg-sky-600 dark:hover:bg-sky-700; }
+.btn-danger { @apply border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950; }
+}
+
+/* Toolbars (.bar): buttons with an icon or text, badges and fields all the same height, whatever
+   padding or text size each one has. Outside the layers so it wins over the py-* utilities. */
+.bar .btn,
+.bar .field {
+  height: 1.75rem;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.bar .btn { font-size: 0.75rem; }
+
+/* Icons keep their size in a crowded flex row (lucide-react puts the class on every icon). */
+svg.lucide { flex-shrink: 0; }
+
+/* Section reached from the manual's table of contents or a "?" button. */
+@keyframes help-flash { from { background: rgb(14 165 233 / 0.25); } to { background: transparent; } }
+@keyframes news-glow { 0% { box-shadow: 0 0 0 0 rgb(139 92 246 / 0); } 30% { box-shadow: 0 0 0 4px rgb(139 92 246 / 0.45), 0 0 18px rgb(139 92 246 / 0.35); } 100% { box-shadow: 0 0 0 0 rgb(139 92 246 / 0); } }
+.help-flash { animation: help-flash 1.5s ease-out; border-radius: 4px; }
+
+/* Drag & drop between connections (src/lib/dnd.tsx). */
+body.dnd-active,
+body.dnd-active * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+/* Impostazioni → Editor: size and font of the code editors (CodeMirror). */
+.cm-editor { font-size: var(--editor-font-size, inherit); }
+html.editor-font .cm-editor .cm-scroller { font-family: var(--editor-font); }
+/* The thin bar under a personal dashboard's header while its chat is working (BoardsView). */
+@keyframes board-working { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.board-working { animation: board-working 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .board-working { animation: none; width: 100%; opacity: 0.6; } }

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Dev only: fake journalctl (-u unit -n N [-f]).
+unit=x; n=10; follow=0
+while [ $# -gt 0 ]; do
+  case "$1" in -u) unit=$2; shift ;; -n) n=$2; shift ;; -f) follow=1 ;; esac
+  shift
+done
+i=1
+while [ $i -le 5 ] && [ $i -le "$n" ]; do echo "2026-11-05T10:00:0$i+0100 host $unit[100]: riga $i"; i=$((i+1)); done
+if [ $follow = 1 ]; then
+  while true; do sleep 0.2; echo "2026-11-05T10:01:00+0100 host $unit[100]: live $i"; i=$((i+1)); done
+fi

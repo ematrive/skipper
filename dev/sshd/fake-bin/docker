@@ -1,0 +1,204 @@
+#!/bin/bash
+# Dev only: fake docker CLI for the Docker panel (tests/docker.rs). Its output copies real Docker 29.8
+# output for the formats Connector uses (it does not evaluate Go templates: it recognizes them).
+# A compose project «shop» (web healthy, worker unhealthy and restarting, db killed by OOM) and a
+# container without project («portainer»). State per container and actions.log in /var/lib/fake-docker.
+S=/var/lib/fake-docker
+mkdir -p "$S" 2>/dev/null
+names="shop-web-1 shop-worker-1 shop-db-1 portainer"
+
+id_of() {
+  case "$1" in
+    shop-web-1) printf 'a1%.0s' {1..32} ;;
+    shop-worker-1) printf 'b2%.0s' {1..32} ;;
+    shop-db-1) printf 'c3%.0s' {1..32} ;;
+    portainer) printf 'd4%.0s' {1..32} ;;
+  esac
+}
+# Name from a name, a full id or an id prefix.
+resolve() {
+  local n
+  for n in $names; do
+    [ "$(state "$n")" = removed ] && continue
+    local id; id=$(id_of "$n")
+    if [ "$1" = "$n" ] || [ "${id#"$1"}" != "$id" ]; then echo "$n"; return 0; fi
+  done
+  return 1
+}
+state() {
+  if [ -f "$S/$1.state" ]; then cat "$S/$1.state"; elif [ "$1" = shop-db-1 ]; then echo exited; else echo running; fi
+}
+project() { case "$1" in shop-*) echo shop ;; esac; }
+service() { case "$1" in shop-*) n=${1#shop-}; echo "${n%-1}" ;; esac; }
+image() { case "$1" in shop-web-1) echo "nginx:1.27" ;; shop-worker-1) echo "shop/worker:latest" ;; shop-db-1) echo "mysql:8.4" ;; *) echo "portainer/portainer-ce:2.21" ;; esac; }
+health() {
+  [ "$(state "$1")" = running ] || { [ "$1" = shop-worker-1 ] && echo unhealthy; return; }
+  case "$1" in shop-web-1) echo healthy ;; shop-worker-1) echo unhealthy ;; esac
+}
+status() {
+  local h; h=$(health "$1")
+  case "$(state "$1")" in
+    running) echo "Up 3 hours${h:+ ($h)}" ;;
+    paused) echo "Up 3 hours (Paused)" ;;
+    *) [ "$1" = shop-db-1 ] && echo "Exited (137) 2 hours ago" || echo "Exited (0) 1 minute ago" ;;
+  esac
+}
+ports() { case "$1" in shop-web-1) echo '0.0.0.0:8080-\u003e80/tcp' ;; portainer) echo '127.0.0.1:9443-\u003e9443/tcp' ;; esac; }
+restarts() { [ "$1" = shop-worker-1 ] && echo 4 || echo 0; }
+policy() { case "$1" in shop-db-1) echo on-failure ;; portainer) echo always ;; *) echo unless-stopped ;; esac; }
+
+# Images, volumes and networks: «removed» marker files in $S.
+image_id() { case "$1" in shop-web-1) printf '11%.0s' {1..32} ;; shop-worker-1) printf '22%.0s' {1..32} ;; shop-db-1) printf '33%.0s' {1..32} ;; portainer) printf '44%.0s' {1..32} ;; esac; }
+volumes_of() { case "$1" in shop-db-1) echo "shop_data," ;; portainer) echo "portainer_data," ;; esac; }
+live() { local n; for n in $names; do [ "$(state "$n")" = removed ] || echo "$n"; done; }
+gone() { [ -f "$S/gone-$1" ]; }
+images_all="11:nginx:1.27 22:shop/worker:latest 33:mysql:8.4 44:portainer/portainer-ce:2.21 55:<none>:<none>"
+image_users() { local n; for n in $(live); do [ "$(image_id "$n")" = "$(printf "$1%.0s" {1..32})" ] && echo "$n"; done; }
+volume_users() { local n; for n in $(live); do [[ "$(volumes_of "$n")" == *"$1,"* ]] && echo "$n"; done; }
+network_users() { local n; for n in $(live); do [ "$1" = shop_default ] && [ "$(project "$n")" = shop ] && echo "$n"; done; }
+
+args=() format="" quiet=0 notrunc=0 follow=0 tail=all all=0
+first=$1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -f) if [ "$first" = inspect ]; then format="$2"; shift; else follow=1; fi ;; # logs: follow, prune: force
+    --format) format="$2"; shift ;;
+    -a|--all) all=1 ;;
+    --timestamps|-t) ;;
+    -v|--verbose) verbose=1 ;;
+    -q|--quiet|-aq|-qa) quiet=1 ;;
+    --no-trunc) notrunc=1 ;;
+    --follow) follow=1 ;;
+    --tail) tail="$2"; shift ;;
+    --type) shift ;;
+    --short) format=short ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+cmd=${args[0]}
+
+case "$cmd" in
+  version) cat "$S/version" 2>/dev/null || echo "29.8.2" ;;
+  compose) [ "${args[1]}" = version ] && echo "5.6.0" ;;
+  ps)
+    for n in $names; do
+      [ "$(state "$n")" = removed ] && continue
+      id=$(id_of "$n"); [ $notrunc = 1 ] || id=${id:0:12}
+      if [ $quiet = 1 ]; then echo "$id"
+      elif [[ "$format" == *'"c":'* ]]; then
+        h=$(health "$n")
+        printf '{"c":{"Command":"\\"/entrypoint.sh\\"","CreatedAt":"2026-11-10 09:22:06 +0100 CET","HealthStatus":"%s","ID":"%s","Image":"%s","Labels":"","Names":"%s","Networks":"shop_default","Ports":"%s","RunningFor":"3 hours ago","State":"%s","Status":"%s"},"project":"%s","service":"%s"}\n' \
+          "${h:-none}" "$id" "$(image "$n")" "$n" "$(ports "$n")" "$(state "$n")" "$(status "$n")" "$(project "$n")" "$(service "$n")"
+      else printf '%s\t%s\n' "$(state "$n")" "$(status "$n")"
+      fi
+    done ;;
+  inspect)
+    for x in "${args[@]:1}"; do
+      n=$(resolve "$x") || { echo "Error: No such container: $x" >&2; exit 1; }
+      if [ -n "$format" ]; then
+        st=$(state "$n"); code=0; oom=false
+        [ "$n" = shop-db-1 ] && [ "$st" = exited ] && { code=137; oom=true; }
+        if [[ "$format" == '{{.Name}}'*'{{.State.Status}}'* ]]; then # Host overview / monitor summary
+          printf '/%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$st" "$(health "$n")" "$(restarts "$n")" "$oom" "$code" "$(policy "$n")" "2026-11-10T08:22:06.952360289Z"
+        elif [[ "$format" == *'range .Mounts'* ]]; then
+          printf '/%s\tsha256:%s\t%s\t%s\n' "$n" "$(image_id "$n")" "$(volumes_of "$n")" "$(project "$n" | sed 's/.$/&_default,/')"
+        else
+          printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(id_of "$n")" "$(restarts "$n")" "$st" "$oom" "$code" "$(policy "$n")" "$(health "$n")" "2026-11-10T08:22:06.952360289Z"
+        fi
+      else
+        printf '[{"Id":"%s","Name":"/%s","State":{"Status":"%s"},"Config":{"Image":"%s","Env":["APP_ENV=production","DB_PASSWORD=segreto"],"Labels":{"com.docker.compose.project":"%s"}},"HostConfig":{"RestartPolicy":{"Name":"%s"}},"Mounts":[{"Type":"volume","Name":"shop_data","Source":"/var/lib/docker/volumes/shop_data/_data","Destination":"/data","RW":true}],"NetworkSettings":{"Networks":{"shop_default":{"IPAddress":"172.18.0.2"}}}}]\n' \
+          "$(id_of "$n")" "$n" "$(state "$n")" "$(image "$n")" "$(project "$n")" "$(policy "$n")"
+      fi
+    done ;;
+  stats)
+    # Like the real one through a pipe: ESC[H before each frame, ESC[K after each line.
+    i=0
+    while true; do
+      i=$((i + 1)); printf '\033[H'
+      for n in $names; do
+        [ "$(state "$n")" = running ] || continue
+        id=$(id_of "$n")
+        printf '{"BlockIO":"%dMB / 205kB","CPUPerc":"%d.50%%","Container":"%s","ID":"%s","MemPerc":"0.17%%","MemUsage":"22.32MiB / 1.953GiB","Name":"%s","NetIO":"%dkB / 68.5kB","PIDs":"3"}\033[K\n' "$i" "$i" "$id" "${id:0:12}" "$n" "$((i * 100))"
+      done
+      printf '\033[J'; sleep 0.5
+    done ;;
+  images)
+    for e in $images_all; do
+      k=${e%%:*}; rest=${e#*:}; repo=${rest%:*}; tag=${rest##*:}
+      gone "img-$k" && continue
+      printf '{"Containers":"N/A","CreatedSince":"2 weeks ago","ID":"sha256:%s","Repository":"%s","Size":"%s","Tag":"%s"}\n' "$(printf "$k%.0s" {1..32})" "$repo" "1${k:0:1}0MB" "$tag"
+    done ;;
+  image)
+    case "${args[1]}" in
+      rm) rc=0; for x in "${args[@]:2}"; do
+            k=${x#sha256:}; k=${k:0:2}
+            u=$(image_users "$k" | head -1)
+            if [ -n "$u" ]; then echo "Error response from daemon: conflict: unable to delete $x (must be forced) - image is being used by stopped container $u" >&2; rc=1; continue; fi
+            touch "$S/gone-img-$k"; echo "image rm $k" >> "$S/actions.log"; echo "Deleted: sha256:$x"
+          done; exit $rc ;;
+      prune) freed=0B
+          for e in $images_all; do k=${e%%:*}; gone "img-$k" && continue
+            if [ "$k" = 55 ] || { [ $all = 1 ] && [ -z "$(image_users "$k")" ]; }; then touch "$S/gone-img-$k"; freed=150MB; fi
+          done
+          echo "image prune all=$all" >> "$S/actions.log"; echo "Total reclaimed space: $freed" ;;
+    esac ;;
+  volume)
+    case "${args[1]}" in
+      ls) for v in shop_data portainer_data a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0; do
+            gone "vol-$v" && continue
+            case "$v" in shop_data) l="com.docker.compose.project=shop,com.docker.compose.volume=data"; pr=shop ;; portainer_data) l=""; pr="" ;; *) l="com.docker.volume.anonymous="; pr="" ;; esac
+            printf '{"v":{"Driver":"local","Labels":"%s","Mountpoint":"/var/lib/docker/volumes/%s/_data","Name":"%s","Scope":"local"},"project":"%s"}\n' "$l" "$v" "$v" "$pr"
+          done ;;
+      rm) rc=0; for v in "${args[@]:2}"; do
+            if [ -n "$(volume_users "$v")" ]; then echo "Error response from daemon: remove $v: volume is in use - [$(id_of "$(volume_users "$v" | head -1)")]" >&2; rc=1; continue; fi
+            touch "$S/gone-vol-$v"; echo "volume rm $v" >> "$S/actions.log"; echo "$v"
+          done; exit $rc ;;
+      prune) [ $all = 1 ] && { echo "fake docker: volume prune -a refused in tests" >&2; exit 9; }
+          touch "$S/gone-vol-a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"; echo "volume prune" >> "$S/actions.log"; echo "Total reclaimed space: 12MB" ;;
+    esac ;;
+  network)
+    case "${args[1]}" in
+      ls) for n in bridge host none shop_default old_net; do gone "net-$n" && continue
+            d=bridge; [ "$n" = host ] && d=host; [ "$n" = none ] && d=null
+            printf '{"Driver":"%s","ID":"%s","Internal":"false","Name":"%s","Scope":"local"}\n' "$d" "$(echo "$n" | md5sum | cut -c1-12)" "$n"
+          done ;;
+      rm) rc=0; for n in "${args[@]:2}"; do
+            if [ -n "$(network_users "$n")" ]; then echo "Error response from daemon: error while removing network: network $n has active endpoints" >&2; rc=1; continue; fi
+            touch "$S/gone-net-$n"; echo "network rm $n" >> "$S/actions.log"; echo "$n"
+          done; exit $rc ;;
+      prune) touch "$S/gone-net-old_net"; echo "network prune" >> "$S/actions.log"; echo "Deleted Networks:"; echo "old_net" ;;
+    esac ;;
+  container)
+    [ "${args[1]}" = prune ] && { for n in $(live); do [ "$(state "$n")" = exited ] && echo removed > "$S/$n.state"; done; echo "container prune" >> "$S/actions.log"; echo "Total reclaimed space: 1MB"; } ;;
+  builder)
+    [ "${args[1]}" = prune ] && echo "Total reclaimed space: 0B" ;;
+  system)
+    if [ -n "$verbose" ]; then
+      echo '{"Images":[],"Containers":[],"Volumes":[{"Name":"shop_data","Size":"1.2GB","Links":"1"},{"Name":"portainer_data","Size":"300kB","Links":"1"}],"BuildCache":[]}'
+      exit 0
+    fi
+    echo '{"Active":"3","Reclaimable":"1.2GB (35%)","Size":"3.4GB","TotalCount":"6","Type":"Images"}'
+    echo '{"Active":"3","Reclaimable":"12MB (10%)","Size":"120MB","TotalCount":"4","Type":"Containers"}'
+    echo '{"Active":"2","Reclaimable":"0B (0%)","Size":"800MB","TotalCount":"3","Type":"Local Volumes"}'
+    echo '{"Active":"0","Reclaimable":"0B","Size":"0B","TotalCount":"0","Type":"Build Cache"}' ;;
+  logs)
+    n=$(resolve "${args[-1]}") || { echo "Error response from daemon: No such container: ${args[-1]}" >&2; exit 1; }
+    [ "$tail" = all ] && tail=5
+    for i in $(seq 1 "$tail"); do echo "2026-11-10T08:00:0${i}.000000000Z $n riga $i"; done
+    [ $follow = 1 ] && while true; do echo "$(date -u +%Y-%m-%dT%H:%M:%S.000000000Z) $n dal vivo"; sleep 0.2; done ;;
+  start|stop|restart|pause|unpause|kill|rm)
+    rc=0
+    for x in "${args[@]:1}"; do
+      n=$(resolve "$x") || { echo "Error response from daemon: No such container: $x" >&2; rc=1; continue; }
+      st=$(state "$n")
+      if [ "$cmd" = rm ] && [ "$st" = running ]; then
+        echo "Error response from daemon: cannot remove container \"/$n\": container is running: stop the container before removing or force remove" >&2; rc=1; continue
+      fi
+      case "$cmd" in start|restart|unpause) echo running ;; stop|kill) echo exited ;; pause) echo paused ;; rm) echo removed ;; esac > "$S/$n.state"
+      echo "$cmd $n" >> "$S/actions.log"
+      echo "$x"
+    done
+    exit $rc ;;
+  *) echo "docker: '$cmd' is not a docker command." >&2; exit 1 ;;
+esac

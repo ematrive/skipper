@@ -1,0 +1,35 @@
+/** The heavy views, loaded the first time they are opened (see lazyView). Import them from here, not from their modules. */
+import { lazyView } from "../lib/lazy";
+
+export const SqlWorkspace = lazyView(() => import("./sql/SqlWorkspace").then((m) => m.SqlWorkspace));
+export const RedisWorkspace = lazyView(() => import("./redis/RedisWorkspace").then((m) => m.RedisWorkspace));
+export const DesktopView = lazyView(() => import("./desktop/DesktopView").then((m) => m.DesktopView));
+export const NodeRedView = lazyView(() => import("./nodered/NodeRedView").then((m) => m.NodeRedView));
+export const InfluxWorkspace = lazyView(() => import("./influx/InfluxWorkspace").then((m) => m.InfluxWorkspace));
+export const MqttWorkspace = lazyView(() => import("./mqtt/MqttWorkspace").then((m) => m.MqttWorkspace));
+export const FileServerWorkspace = lazyView(() => import("./files/FileServerWorkspace").then((m) => m.FileServerWorkspace));
+export const FileBrowser = lazyView(() => import("./files/FileBrowser").then((m) => m.FileBrowser));
+export const SerialView = lazyView(() => import("./serial/SerialView").then((m) => m.SerialView));
+export const TerminalWorkspace = lazyView(() => import("./terminal/TerminalWorkspace").then((m) => m.TerminalWorkspace));
+export const TextsView = lazyView(() => import("./texts/TextsView").then((m) => m.TextsView));
+export const ApiWorkspace = lazyView(() => import("./api/ApiWorkspace").then((m) => m.ApiWorkspace));
+export const DockerView = lazyView(() => import("./docker/DockerView").then((m) => m.DockerView));
+export const MultiQueryView = lazyView(() => import("./sinlog/MultiQueryView").then((m) => m.MultiQueryView));
+export const ProceduresView = lazyView(() => import("./procedures/ProceduresView").then((m) => m.ProceduresView));
+export const ProdLogView = lazyView(() => import("./tools/ProdLogView").then((m) => m.ProdLogView));
+export const SchemaDiffView = lazyView(() => import("./sinlog/SchemaDiffView").then((m) => m.SchemaDiffView));
+export const CopyProfilesView = lazyView(() => import("./tools/CopyProfiles").then((m) => m.CopyProfilesView));
+export const HelpView = lazyView(() => import("./help/HelpView").then((m) => m.HelpView));
+export const PasswordsView = lazyView(() => import("./passwords/PasswordsView").then((m) => m.PasswordsView));
+export const McpView = lazyView(() => import("./mcp/McpView").then((m) => m.McpView));
+export const NewsView = lazyView(() => import("./news/NewsView").then((m) => m.NewsView));
+export const NotesView = lazyView(() => import("./notes/NotesView").then((m) => m.NotesView));
+export const SettingsView = lazyView(() => import("./settings/SettingsView").then((m) => m.SettingsView));
+export const ProcsPanel = lazyView(() => import("./sinlog/ProcsPanel").then((m) => m.ProcsPanel));
+export const SystemPanel = lazyView(() => import("./sinlog/SystemPanel").then((m) => m.SystemPanel));
+export const BoardsView = lazyView(() => import("./boards/BoardsView").then((m) => m.BoardsView));
+export const BoardView = lazyView(() => import("./boards/BoardsView").then((m) => m.BoardView));
+export const MultiCommandView = lazyView(() => import("./sinlog/MultiCommandView").then((m) => m.MultiCommandView));
+export const DataDiffView = lazyView(() => import("./sinlog/DataDiffView").then((m) => m.DataDiffView));
+export const ServicesPanel = lazyView(() => import("./sinlog/ServicesPanel").then((m) => m.ServicesPanel));
+export const LaravelView = lazyView(() => import("./laravel/LaravelView").then((m) => m.LaravelView));

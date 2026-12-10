@@ -1,0 +1,65 @@
+<?php
+// Dev only: a fake `php artisan` answering the commands Connector runs.
+$cmd = $argv[1] ?? 'list';
+$args = array_slice($argv, 2);
+switch ($cmd) {
+    case 'list':
+        if (in_array('--format=json', $args)) {
+            echo json_encode(['application' => ['name' => 'Laravel Framework 12.0.0'], 'commands' => [
+                ['name' => 'queue:retry', 'description' => 'Retry a failed queue job', 'hidden' => false, 'definition' => [
+                    'arguments' => ['id' => ['name' => 'id', 'is_required' => false, 'is_array' => true, 'description' => 'The ID of the failed job or "all"', 'default' => []]],
+                    'options' => [
+                        'help' => ['name' => '--help', 'shortcut' => '-h', 'accept_value' => false, 'is_value_required' => false, 'description' => 'Display help', 'default' => false],
+                        'queue' => ['name' => '--queue', 'shortcut' => '', 'accept_value' => true, 'is_value_required' => true, 'description' => 'Retry all of the failed jobs for the specified queue', 'default' => null],
+                    ]]],
+                ['name' => 'cache:clear', 'description' => 'Flush the application cache', 'hidden' => false, 'definition' => ['arguments' => ['store' => ['name' => 'store', 'is_required' => false, 'is_array' => false, 'description' => 'The name of the store you would like to clear', 'default' => null]], 'options' => []]],
+                ['name' => 'horizon:status', 'description' => 'Get the current status of Horizon', 'hidden' => false, 'definition' => ['arguments' => [], 'options' => []]],
+            ]]);
+        } else {
+            echo "Laravel Framework 12.0.0\n";
+        }
+        break;
+    case 'schedule:list':
+        echo "  0 * * * *  php artisan sinlog:sync ........ Next Due: 12 minutes from now\n  */5 * * * *  php artisan queue:prune-failed  Next Due: 2 minutes from now\n";
+        break;
+    case 'horizon:status':
+        echo "   INFO  Horizon is running.\n";
+        break;
+    case 'queue:restart':
+        echo "   INFO  Broadcasting queue restart signal.\n";
+        break;
+    // Procedure «sinlog-utente-nuovo» (tests/procedures.rs).
+    case 'sinlog:user-options':
+        echo json_encode(['ok' => true, 'app_version' => 'v2.1.0', 'auth_mode' => getenv('FAKE_AUTH_MODE') ?: 'standalone', 'app_url' => 'https://test.example.com',
+            'lingue' => [['value' => 'it', 'label' => 'Italiano'], ['value' => 'en', 'label' => 'English']],
+            'temi' => [['value' => 'light', 'label' => 'Chiaro'], ['value' => 'dark', 'label' => 'Scuro']],
+            'profili' => [['code' => 'OPX', 'label' => 'Operatore', 'sections' => true], ['code' => 'ARO', 'label' => 'Amministratore', 'sections' => false]],
+            'sezioni' => [['code' => 'S1', 'label' => 'Sezione 1'], ['code' => 'S2', 'label' => 'Sezione 2']]]) . "\n";
+        break;
+    case 'sinlog:user-create':
+        $opt = [];
+        foreach ($args as $a) {
+            if (preg_match('/^--([a-z-]+)(?:=(.*))?$/s', $a, $m)) $opt[$m[1]][] = $m[2] ?? true;
+        }
+        $pw = in_array('--password-stdin', $args) ? rtrim(stream_get_contents(STDIN), "\n") : '';
+        // What the test checks: the argv (never the password) and how long the password was.
+        file_put_contents('/tmp/fake-user-create.log', json_encode(['argv' => $args, 'pwlen' => strlen($pw)]) . "\n", FILE_APPEND);
+        $user = $opt['username'][0] ?? '';
+        if ($user === 'esiste') {
+            echo json_encode(['ok' => false, 'status' => 'exists', 'existing' => ['id' => 7, 'username' => 'esiste', 'email' => 'e@x.it', 'disabled' => false]]) . "\n";
+            exit(4);
+        }
+        if (isset($opt['dry-run'])) {
+            echo json_encode(['ok' => true, 'status' => 'ok', 'dry_run' => true, 'plan' => ['username' => $user, 'profili' => $opt['profilo'] ?? []]]) . "\n";
+            break;
+        }
+        if (strlen($pw) < 8) {
+            echo json_encode(['ok' => false, 'status' => 'invalid', 'errors' => ['password' => ['troppo corta']]]) . "\n";
+            exit(2);
+        }
+        echo json_encode(['ok' => true, 'status' => 'created', 'user' => ['id' => 42, 'username' => $user, 'email' => $opt['email'][0] ?? '']]) . "\n";
+        break;
+    default:
+        fwrite(STDERR, "Command \"$cmd\" is not defined.\n");
+        exit(1);
+}

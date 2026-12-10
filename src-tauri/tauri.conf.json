@@ -1,0 +1,76 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Skipper",
+  "version": "1.47.0",
+  "identifier": "it.sintattica.connector",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Skipper",
+        "width": 1400,
+        "height": 900
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:* data:; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["txt", "text", "md", "markdown", "json", "yaml", "yml", "xml", "sql", "php", "js", "mjs", "ts", "css", "scss", "html", "env", "log", "conf", "ini", "toml", "sh", "csv", "tsv"],
+        "name": "Testo",
+        "description": "File di testo",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ],
+    "publisher": "Sintattica",
+    "copyright": "© 2026 Sintattica",
+    "createUpdaterArtifacts": true,
+    "category": "DeveloperTool",
+    "shortDescription": "Client per database, Redis e server remoti",
+    "longDescription": "Skipper è un client desktop per database MySQL/MariaDB, PostgreSQL, SQLite e Redis e per i server remoti, raggiunti con un tunnel SSH.",
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "hardenedRuntime": true,
+      "dmg": {
+        "windowSize": {
+          "width": 560,
+          "height": 360
+        },
+        "appPosition": {
+          "x": 150,
+          "y": 175
+        },
+        "applicationFolderPosition": {
+          "x": 410,
+          "y": 175
+        }
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFFODRCRTkxQUJBRDlDRkYKUldUL25LMnJrYjZFcm1QUWZRdURBYjJ3eE0xam5Ja3Q1WHk5a0FKeUVBVUVhT2VSVUdabVFCUmcK",
+      "endpoints": ["https://github.com/ematrive/skipper/releases/latest/download/latest.json"]
+    }
+  }
+}

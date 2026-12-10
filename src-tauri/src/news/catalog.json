@@ -1,0 +1,128 @@
+[
+  { "id": "tecnologia", "group": "Tecnologia, AI e sviluppo", "name": "Tecnologia", "hint": "Es.: prodotti e aziende tech, meno recensioni di gadget", "feeds": [
+    { "name": "Il Post · Tecnologia", "url": "https://www.ilpost.it/tecnologia/feed/", "lang": "it" },
+    { "name": "Il Sole 24 Ore · Tecnologia", "url": "https://www.ilsole24ore.com/rss/tecnologia.xml", "lang": "it" },
+    { "name": "DDay.it", "url": "https://www.dday.it/rss", "lang": "it" },
+    { "name": "Punto Informatico", "url": "https://www.punto-informatico.it/feed/", "lang": "it" },
+    { "name": "Tom's Hardware Italia", "url": "https://www.tomshw.it/feed", "lang": "it" },
+    { "name": "The Verge", "url": "https://www.theverge.com/rss/index.xml", "lang": "en" },
+    { "name": "Ars Technica", "url": "https://feeds.arstechnica.com/arstechnica/index", "lang": "en" },
+    { "name": "TechCrunch", "url": "https://techcrunch.com/feed/", "lang": "en" }
+  ] },
+  { "id": "ai", "group": "Tecnologia, AI e sviluppo", "name": "Intelligenza artificiale", "hint": "Es.: modelli nuovi, strumenti per sviluppatori, regole europee; meno indiscrezioni", "feeds": [
+    { "name": "AI4Business", "url": "https://www.ai4business.it/intelligenza-artificiale/feed/", "lang": "it" },
+    { "name": "Google News · intelligenza artificiale", "url": "https://news.google.com/rss/search?q=%22intelligenza+artificiale%22+when:1d&hl=it&gl=IT&ceid=IT:it", "lang": "it" },
+    { "name": "TechCrunch · AI", "url": "https://techcrunch.com/category/artificial-intelligence/feed/", "lang": "en" },
+    { "name": "The Verge · AI", "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", "lang": "en" },
+    { "name": "MIT Technology Review · AI", "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "lang": "en" },
+    { "name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/", "lang": "en" }
+  ] },
+  { "id": "ai-ricerca", "group": "Tecnologia, AI e sviluppo", "name": "AI: ricerca e modelli", "hint": "Es.: modelli rilasciati, benchmark, articoli importanti", "feeds": [
+    { "name": "OpenAI", "url": "https://openai.com/news/rss.xml", "lang": "en" },
+    { "name": "Google DeepMind", "url": "https://deepmind.google/blog/rss.xml", "lang": "en" },
+    { "name": "Google · AI", "url": "https://blog.google/technology/ai/rss/", "lang": "en" },
+    { "name": "Hugging Face", "url": "https://huggingface.co/blog/feed.xml", "lang": "en" },
+    { "name": "Import AI", "url": "https://importai.substack.com/feed", "lang": "en" },
+    { "name": "Latent Space", "url": "https://www.latent.space/feed", "lang": "en" }
+  ] },
+  { "id": "sviluppo", "group": "Tecnologia, AI e sviluppo", "name": "Sviluppo software", "hint": "Es.: PHP e Laravel, TypeScript, Rust, database; meno annunci di prodotto", "feeds": [
+    { "name": "HTML.it", "url": "https://www.html.it/feed/", "lang": "it" },
+    { "name": "Hacker News", "url": "https://hnrss.org/frontpage", "lang": "en" },
+    { "name": "Lobsters", "url": "https://lobste.rs/rss", "lang": "en" },
+    { "name": "InfoQ", "url": "https://www.infoq.com/feed/", "lang": "en" },
+    { "name": "GitHub Blog", "url": "https://github.blog/feed/", "lang": "en" },
+    { "name": "Stack Overflow Blog", "url": "https://stackoverflow.blog/feed/", "lang": "en" },
+    { "name": "Laravel News", "url": "https://laravel-news.com/feed", "lang": "en" },
+    { "name": "DEV Community", "url": "https://dev.to/feed", "lang": "en" }
+  ] },
+  { "id": "sicurezza", "group": "Tecnologia, AI e sviluppo", "name": "Sicurezza informatica", "hint": "Es.: vulnerabilità di Linux, PHP, Node.js e database; attacchi in Italia", "feeds": [
+    { "name": "Cybersecurity360", "url": "https://www.cybersecurity360.it/feed/", "lang": "it" },
+    { "name": "The Hacker News", "url": "https://feeds.feedburner.com/TheHackersNews", "lang": "en" },
+    { "name": "BleepingComputer", "url": "https://www.bleepingcomputer.com/feed/", "lang": "en" },
+    { "name": "Krebs on Security", "url": "https://krebsonsecurity.com/feed/", "lang": "en" }
+  ] },
+  { "id": "cloud-devops", "group": "Tecnologia, AI e sviluppo", "name": "Cloud e DevOps", "hint": "Es.: Docker, Kubernetes, Cloudflare; meno annunci commerciali", "feeds": [
+    { "name": "The New Stack", "url": "https://thenewstack.io/feed/", "lang": "en" },
+    { "name": "AWS News Blog", "url": "https://aws.amazon.com/blogs/aws/feed/", "lang": "en" },
+    { "name": "Google Cloud Blog", "url": "https://cloudblog.withgoogle.com/rss/", "lang": "en" },
+    { "name": "Cloudflare Blog", "url": "https://blog.cloudflare.com/rss/", "lang": "en" },
+    { "name": "Kubernetes Blog", "url": "https://kubernetes.io/feed.xml", "lang": "en" },
+    { "name": "Docker Blog", "url": "https://www.docker.com/blog/feed/", "lang": "en" }
+  ] },
+  { "id": "open-source", "group": "Tecnologia, AI e sviluppo", "name": "Open source e Linux", "hint": "Es.: kernel, distribuzioni server, licenze", "feeds": [
+    { "name": "LWN.net", "url": "https://lwn.net/headlines/rss", "lang": "en" },
+    { "name": "Phoronix", "url": "https://www.phoronix.com/rss.php", "lang": "en" },
+    { "name": "It's FOSS", "url": "https://itsfoss.com/rss/", "lang": "en" },
+    { "name": "GitHub Blog · Open source", "url": "https://github.blog/open-source/feed/", "lang": "en" }
+  ] },
+  { "id": "apple", "group": "Tecnologia, AI e sviluppo", "name": "Apple e macOS", "hint": "Es.: macOS e aggiornamenti di sicurezza; meno indiscrezioni sui prodotti", "feeds": [
+    { "name": "Macitynet", "url": "https://www.macitynet.it/feed/", "lang": "it" },
+    { "name": "iPhoneItalia", "url": "https://www.iphoneitalia.com/feed", "lang": "it" },
+    { "name": "MacRumors", "url": "https://www.macrumors.com/macrumors.xml", "lang": "en" },
+    { "name": "9to5Mac", "url": "https://9to5mac.com/feed/", "lang": "en" },
+    { "name": "AppleInsider", "url": "https://appleinsider.com/rss/news/", "lang": "en" },
+    { "name": "Daring Fireball", "url": "https://daringfireball.net/feeds/main", "lang": "en" }
+  ] },
+  { "id": "economia", "group": "Economia e finanza", "name": "Economia", "hint": "Es.: lavoro, tasse e incentivi per le imprese, energia", "feeds": [
+    { "name": "Il Sole 24 Ore · Economia", "url": "https://www.ilsole24ore.com/rss/economia.xml", "lang": "it" },
+    { "name": "ANSA · Economia", "url": "https://www.ansa.it/sito/notizie/economia/economia_rss.xml", "lang": "it" },
+    { "name": "Il Post · Economia", "url": "https://www.ilpost.it/economia/feed/", "lang": "it" },
+    { "name": "la Repubblica · Economia", "url": "https://www.repubblica.it/rss/economia/rss2.0.xml", "lang": "it" },
+    { "name": "AGI · Economia", "url": "https://www.agi.it/economia/rss", "lang": "it" },
+    { "name": "FIRSTonline", "url": "https://www.firstonline.info/feed/", "lang": "it" },
+    { "name": "BBC · Business", "url": "https://feeds.bbci.co.uk/news/business/rss.xml", "lang": "en" }
+  ] },
+  { "id": "finanza", "group": "Economia e finanza", "name": "Finanza e mercati", "hint": "Es.: titoli del FTSE MIB, banche ed energia, tassi BCE; meno criptovalute", "feeds": [
+    { "name": "Il Sole 24 Ore · Finanza", "url": "https://www.ilsole24ore.com/rss/finanza.xml", "lang": "it" },
+    { "name": "Il Sole 24 Ore · Quotate Italia", "url": "https://www.ilsole24ore.com/rss/finanza--quotate-italia.xml", "lang": "it" },
+    { "name": "Google News · Borsa di Milano", "url": "https://news.google.com/rss/search?q=Borsa+Milano+OR+%22Ftse+Mib%22+when:1d&hl=it&gl=IT&ceid=IT:it", "lang": "it" },
+    { "name": "Investing.com Italia", "url": "https://it.investing.com/rss/news.rss", "lang": "it" },
+    { "name": "Money.it", "url": "https://www.money.it/spip.php?page=backend", "lang": "it" },
+    { "name": "Borse.it", "url": "https://www.borse.it/rss/", "lang": "it" },
+    { "name": "Bloomberg · Markets", "url": "https://feeds.bloomberg.com/markets/news.rss", "lang": "en" },
+    { "name": "Financial Times · Markets", "url": "https://www.ft.com/markets?format=rss", "lang": "en" },
+    { "name": "MarketWatch", "url": "https://feeds.marketwatch.com/marketwatch/topstories/", "lang": "en" }
+  ] },
+  { "id": "startup", "group": "Economia e finanza", "name": "Startup e impresa digitale", "hint": "Es.: round di investimento in Italia, software per le aziende", "feeds": [
+    { "name": "EconomyUp · Startup", "url": "https://www.economyup.it/startup/feed/", "lang": "it" },
+    { "name": "Digital4", "url": "https://www.digital4.biz/feed/", "lang": "it" },
+    { "name": "TechCrunch · Startups", "url": "https://techcrunch.com/category/startups/feed/", "lang": "en" },
+    { "name": "Sifted", "url": "https://sifted.eu/feed", "lang": "en" },
+    { "name": "EU-Startups", "url": "https://www.eu-startups.com/feed/", "lang": "en" }
+  ] },
+  { "id": "italia", "group": "Attualità e normative", "name": "Italia", "hint": "Es.: politica ed economia; meno cronaca nera e gossip", "feeds": [
+    { "name": "ANSA", "url": "https://www.ansa.it/sito/ansait_rss.xml", "lang": "it" },
+    { "name": "Il Post · Italia", "url": "https://www.ilpost.it/italia/feed/", "lang": "it" },
+    { "name": "la Repubblica", "url": "https://www.repubblica.it/rss/homepage/rss2.0.xml", "lang": "it" },
+    { "name": "Il Sole 24 Ore · Italia", "url": "https://www.ilsole24ore.com/rss/italia.xml", "lang": "it" },
+    { "name": "AGI · Cronaca", "url": "https://www.agi.it/cronaca/rss", "lang": "it" },
+    { "name": "RaiNews", "url": "https://www.rainews.it/rss/tutti", "lang": "it" }
+  ] },
+  { "id": "mondo", "group": "Attualità e normative", "name": "Mondo", "hint": "Es.: Europa e Stati Uniti, conflitti, commercio internazionale", "feeds": [
+    { "name": "ANSA · Mondo", "url": "https://www.ansa.it/sito/notizie/mondo/mondo_rss.xml", "lang": "it" },
+    { "name": "Il Post · Mondo", "url": "https://www.ilpost.it/mondo/feed/", "lang": "it" },
+    { "name": "AGI · Estero", "url": "https://www.agi.it/estero/rss", "lang": "it" },
+    { "name": "Il Sole 24 Ore · Mondo", "url": "https://www.ilsole24ore.com/rss/mondo.xml", "lang": "it" },
+    { "name": "BBC · World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "lang": "en" },
+    { "name": "The Guardian · World", "url": "https://www.theguardian.com/world/rss", "lang": "en" },
+    { "name": "The New York Times · World", "url": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "lang": "en" },
+    { "name": "Al Jazeera", "url": "https://www.aljazeera.com/xml/rss/all.xml", "lang": "en" }
+  ] },
+  { "id": "scienza", "group": "Attualità e normative", "name": "Scienza", "hint": "Es.: spazio, salute, clima", "feeds": [
+    { "name": "Il Post · Scienza", "url": "https://www.ilpost.it/scienza/feed/", "lang": "it" },
+    { "name": "ANSA · Scienza e tecnica", "url": "https://www.ansa.it/canale_scienza_tecnica/notizie/scienzaetecnica_rss.xml", "lang": "it" },
+    { "name": "Focus", "url": "https://www.focus.it/rss", "lang": "it" },
+    { "name": "Media INAF", "url": "https://www.media.inaf.it/feed/", "lang": "it" },
+    { "name": "Nature", "url": "https://www.nature.com/nature.rss", "lang": "en" },
+    { "name": "New Scientist", "url": "https://www.newscientist.com/feed/home/", "lang": "en" },
+    { "name": "ScienceDaily", "url": "https://www.sciencedaily.com/rss/all.xml", "lang": "en" }
+  ] },
+  { "id": "normativa", "group": "Attualità e normative", "name": "Normativa digitale", "hint": "Es.: GDPR, NIS2, AI Act, fatturazione elettronica, obblighi per le software house", "feeds": [
+    { "name": "Agenda Digitale", "url": "https://www.agendadigitale.eu/feed/", "lang": "it" },
+    { "name": "Cybersecurity360", "url": "https://www.cybersecurity360.it/feed/", "lang": "it" },
+    { "name": "Key4biz", "url": "https://www.key4biz.it/feed/", "lang": "it" },
+    { "name": "CorCom", "url": "https://www.corrierecomunicazioni.it/feed/", "lang": "it" },
+    { "name": "Diritto.it", "url": "https://www.diritto.it/feed/", "lang": "it" },
+    { "name": "Google News · GDPR, NIS2, AI Act", "url": "https://news.google.com/rss/search?q=GDPR+OR+NIS2+OR+%22AI+Act%22+when:7d&hl=it&gl=IT&ceid=IT:it", "lang": "it" }
+  ] }
+]

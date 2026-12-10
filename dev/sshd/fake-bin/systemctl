@@ -1,0 +1,75 @@
+#!/bin/bash
+# Dev only: fake systemctl for a typical SinLog host. Read-only subcommands for the overview and the
+# logs; actions (start, stop, restart…) and daemon-reload need root and are recorded in
+# /var/lib/fake-systemd (state per unit, actions.log).
+S=/var/lib/fake-systemd
+units="mysql.service redis-server.service php8.3-fpm.service sinlog-core-mqtt.service sinlog-queue@default.service ssh.service"
+desc() {
+  case "$1" in
+    mysql.service) echo "MySQL Community Server" ;;
+    redis-server.service) echo "Advanced key-value store" ;;
+    php8.3-fpm.service) echo "The PHP 8.3 FastCGI Process Manager" ;;
+    sinlog-core-mqtt.service) echo "SinLog core MQTT" ;;
+    sinlog-queue@default.service) echo "SinLog queue worker default" ;;
+    *) echo "OpenBSD Secure Shell server" ;;
+  esac
+}
+state() { # active sub
+  if [ -f "$S/$1.state" ]; then cat "$S/$1.state"; elif [ "$1" = sinlog-core-mqtt.service ]; then echo "failed failed"; else echo "active running"; fi
+}
+frag() {
+  for d in /etc/systemd/system /lib/systemd/system; do [ -f "$d/$1" ] && { echo "$d/$1"; return; }; done
+}
+dropins() { ls /etc/systemd/system/"$1".d/*.conf 2>/dev/null | tr '\n' ' '; }
+need_reload() { # a file newer than the last daemon-reload
+  local f; for f in $(frag "$1") $(dropins "$1"); do [ "$f" -nt "$S/reloaded" ] && { echo yes; return; }; done; echo no
+}
+prop() {
+  local u=$1 k=$2; set -- $(state "$u")
+  case "$k" in
+    Id) echo "$u" ;;
+    ActiveState) echo "$1" ;;
+    SubState) echo "$2" ;;
+    NRestarts) [ "$u" = sinlog-core-mqtt.service ] && echo 7 || echo 0 ;;
+    ActiveEnterTimestamp) echo "Mon 2026-11-02 10:00:00 CET" ;;
+    MainPID) [ "$1" = active ] && echo 100 || echo 0 ;;
+    MemoryCurrent) echo 52428800 ;;
+    UnitFileState) [ -f "$S/$u.disabled" ] && echo disabled || echo enabled ;;
+    CanReload) [ "$u" = php8.3-fpm.service ] && echo yes || echo no ;;
+    NeedDaemonReload) need_reload "$u" ;;
+    FragmentPath) frag "$u" ;;
+    DropInPaths) dropins "$u" ;;
+  esac
+}
+root() { [ "$(id -u)" = 0 ] || { echo "Failed to $1 unit: Access denied" >&2; exit 4; }; mkdir -p "$S"; echo "$*" >> "$S/actions.log"; }
+
+args=()
+props="" value=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) props="$2"; shift ;;
+    --value) value=1 ;;
+    --no-pager|--plain|--no-legend|--all|--type=service|--) ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+cmd=${args[0]}
+case "$cmd" in
+  list-units)
+    for u in $units; do set -- $(state "$u"); printf '%-29s loaded %s %s %s\n' "$u" "$1" "$2" "$(desc "$u")"; done ;;
+  show)
+    for u in "${args[@]:1}"; do
+      case "$u" in *.service) ;; *) continue ;; esac
+      for k in ${props//,/ }; do
+        if [ $value = 1 ]; then prop "$u" "$k"; else echo "$k=$(prop "$u" "$k")"; fi
+      done
+      [ $value = 1 ] || echo
+    done ;;
+  start|restart|reload|reset-failed) root "${args[@]}"; echo "active running" > "$S/${args[1]}.state" ;;
+  stop) root "${args[@]}"; echo "inactive dead" > "$S/${args[1]}.state" ;;
+  enable) root "${args[@]}"; rm -f "$S/${args[1]}.disabled" ;;
+  disable) root "${args[@]}"; touch "$S/${args[1]}.disabled" ;;
+  daemon-reload) root daemon-reload; touch "$S/reloaded" ;;
+  *) echo "fake systemctl: unsupported ${args[*]}" >&2; exit 1 ;;
+esac

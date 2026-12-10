@@ -1,0 +1,3 @@
+#!/bin/sh
+# Dev only: fake systemd-analyze (verify finds nothing to report).
+exit 0

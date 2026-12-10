@@ -1,0 +1,9 @@
+Port 22
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+AuthorizedKeysFile /authorized_keys/%u
+AllowTcpForwarding yes
+X11Forwarding no
+ClientAliveInterval 30
+Subsystem sftp internal-sftp

@@ -1,0 +1,178 @@
+format = 2
+id = "app-utente-nuovo"
+version = "2.0.0"
+title = "Nuovo utente dell'app"
+description = """
+Crea un utente nell'app con i suoi profili e le sezioni, con una password generata da Skipper,
+tramite l'API di provisioning (versione 2 o successiva). Alla fine prepara il testo da mandare al
+cliente con le credenziali."""
+tags = ["app", "utenti"]
+requires_app = true
+
+[[params]]
+name = "firstname"
+label = "Nome"
+max = 255
+
+[[params]]
+name = "lastname"
+label = "Cognome"
+max = 255
+
+[[params]]
+name = "email"
+label = "Email"
+type = "email"
+max = 254
+
+[[params]]
+name = "username"
+label = "Username"
+suggest = "{{firstname|first|ascii|lower}}.{{lastname|ascii|lower}}"
+max = 30
+
+[[params]]
+name = "lingua"
+label = "Lingua"
+type = "enum"
+source = "meta.data.users.lingue"
+default = "it"
+
+[[params]]
+name = "theme"
+label = "Tema"
+type = "enum"
+source = "meta.data.users.temi"
+
+[[params]]
+name = "profili"
+label = "Profili"
+type = "multi"
+source = "meta.data.users.profili"
+sub_source = "meta.data.sezioni"
+help = "I profili operatore e responsabile vogliono almeno una sezione."
+
+[[params]]
+name = "codice_gestionale"
+label = "Codice gestionale"
+required = false
+max = 30
+
+[[params]]
+name = "pin"
+label = "PIN"
+required = false
+max = 30
+
+[[params]]
+name = "operatore_generico"
+label = "Operatore generico"
+type = "bool"
+required = false
+
+[[params]]
+name = "password"
+label = "Password iniziale"
+type = "password"
+help = "Generata da Skipper: compare solo nel testo per il cliente, alla fine."
+
+[params.generate]
+length = 16
+
+[[sources]]
+id = "env"
+title = "Configurazione dell'app (.env)"
+kind = "env"
+
+[[sources]]
+id = "meta"
+title = "Opzioni dell'app (API)"
+kind = "api"
+path = "/api/provisioning/v1/meta"
+capture = "json"
+fail_message = "L'API di provisioning non risponde: serve la versione 2 o successiva e API_TOKEN nel .env."
+
+[[preconditions]]
+title = "Versione dell'app"
+value = "{{meta.data.app_version|default:?}}"
+min_version = "2"
+message = "Questa procedura è per la versione 2 (sul server: {{meta.data.app_version|default:?}})."
+
+[[preconditions]]
+title = "Autenticazione locale"
+value = "{{meta.data.auth_mode}}"
+equals = "standalone"
+message = "Qui l'app usa un accesso centralizzato (SSO): gli utenti si creano sul server dell'IdP, non su questo."
+
+[[steps]]
+id = "check"
+title = "Controlla i dati (senza scrivere)"
+kind = "api"
+method = "PUT"
+path = "/api/provisioning/v1/users/{{username|url}}?dry_run=1"
+capture = "json"
+read_only = true
+expect = { json = { status = "created" } }
+
+[steps.body]
+email = "{{email}}"
+firstname = "{{firstname}}"
+lastname = "{{lastname}}"
+lingua = "{{lingua}}"
+theme = "{{theme}}"
+codice_gestionale = "{{codice_gestionale}}"
+pin = "{{pin}}"
+operatore_generico = "{{operatore_generico}}"
+profili = "{{profili|pairs:code,sections}}"
+password = "{{password}}"
+
+[steps.status_messages]
+updated = "L'utente {{username}} esiste già: nessuna modifica e niente testo per il cliente."
+unchanged = "L'utente {{username}} esiste già: nessuna modifica e niente testo per il cliente."
+conflict = "{{check.message|default:Conflitto}} {{check.errors|json}}"
+invalid = "Dati non validi: {{check.errors|json}}"
+satellite = "Qui l'app usa un accesso centralizzato (SSO): crea l'utente sull'IdP."
+
+[[steps]]
+id = "create"
+title = "Crea l'utente"
+kind = "api"
+method = "PUT"
+path = "/api/provisioning/v1/users/{{username|url}}"
+capture = "json"
+expect = { json = { status = "created" } }
+
+[steps.body]
+email = "{{email}}"
+firstname = "{{firstname}}"
+lastname = "{{lastname}}"
+lingua = "{{lingua}}"
+theme = "{{theme}}"
+codice_gestionale = "{{codice_gestionale}}"
+pin = "{{pin}}"
+operatore_generico = "{{operatore_generico}}"
+profili = "{{profili|pairs:code,sections}}"
+password = "{{password}}"
+
+[steps.status_messages]
+updated = "L'utente esiste già (creato nel frattempo?): niente testo per il cliente."
+unchanged = "L'utente esiste già (creato nel frattempo?): niente testo per il cliente."
+conflict = "{{create.message|default:Conflitto}} {{create.errors|json}}"
+invalid = "Dati non validi: {{create.errors|json}}"
+
+[message]
+title = "Testo per il cliente"
+to = "{{email}}"
+subject = "Il suo accesso"
+body = """
+Buongiorno {{firstname}},
+
+è stato creato il suo accesso.
+
+Indirizzo: {{meta.data.app_url}}
+Utente: {{username}}
+Password: {{password}}
+
+Al primo accesso le consigliamo di cambiare la password dal menu utente.
+
+Cordiali saluti"""

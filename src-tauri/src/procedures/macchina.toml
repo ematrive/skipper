@@ -1,0 +1,158 @@
+format = 2
+id = "app-macchina-nuova"
+version = "1.0.0"
+title = "Nuova macchina"
+description = """
+Crea una macchina nell'app tramite l'API di provisioning (versione 2 o successiva): prima
+controlla i dati senza scrivere, poi la crea. La sezione è quella della tipologia."""
+tags = ["app", "macchine"]
+requires_app = true
+
+[[params]]
+name = "codice"
+label = "Codice della macchina"
+max = 50
+pattern = "[^\\s/]+"
+help = "Univoco, senza spazi né /."
+
+[[params]]
+name = "tipologia"
+label = "Tipologia"
+type = "enum"
+source = "tipi.data"
+choice_value = "codice"
+choice_label = "{{sezione}} · {{codice}} — {{descrizione}}"
+
+[[params]]
+name = "nome"
+label = "Nome"
+max = 50
+
+[[params]]
+name = "short_name"
+label = "Nome breve"
+required = false
+max = 3
+
+[[params]]
+name = "codice_gestionale"
+label = "Codice gestionale"
+required = false
+max = 50
+help = "Obbligatorio se la sezione esporta i consuntivi."
+
+[[params]]
+name = "gruppo"
+label = "Gruppo"
+type = "enum"
+required = false
+source = "gruppi.data"
+choice_value = "codice"
+choice_label = "{{sezione}} / {{codice}} — {{descrizione}}"
+help = "Un gruppo della stessa sezione della tipologia."
+
+[[params]]
+name = "versione"
+label = "Versione"
+required = false
+
+[[params]]
+name = "matricola"
+label = "Matricola del costruttore"
+required = false
+max = 255
+
+[[params]]
+name = "mac_address"
+label = "MAC address"
+required = false
+max = 17
+
+[[params]]
+name = "note"
+label = "Note"
+type = "text"
+required = false
+
+[[sources]]
+id = "env"
+title = "Configurazione dell'app (.env)"
+kind = "env"
+
+[[sources]]
+id = "meta"
+title = "Opzioni dell'app (API)"
+kind = "api"
+path = "/api/provisioning/v1/meta"
+fail_message = "L'API di provisioning non risponde: serve la versione 2 o successiva e API_TOKEN nel .env."
+
+[[sources]]
+id = "tipi"
+title = "Tipologie di macchina"
+kind = "api"
+path = "/api/provisioning/v1/machine-types"
+
+[[sources]]
+id = "gruppi"
+title = "Gruppi di macchine"
+kind = "api"
+path = "/api/provisioning/v1/machine-groups"
+
+[[preconditions]]
+title = "Versione dell'app"
+value = "{{meta.data.app_version|default:?}}"
+min_version = "2"
+message = "Questa procedura è per la versione 2 (sul server: {{meta.data.app_version|default:?}})."
+
+[[steps]]
+id = "check"
+title = "Controlla i dati (senza scrivere)"
+kind = "api"
+method = "PUT"
+path = "/api/provisioning/v1/machines/{{codice|url}}?dry_run=1"
+capture = "json"
+read_only = true
+expect = { json = { status = "created" } }
+
+[steps.body]
+tipologia = "{{tipologia}}"
+nome = "{{nome}}"
+short_name = "{{short_name}}"
+codice_gestionale = "{{codice_gestionale}}"
+gruppo = "{{gruppo}}"
+versione = "{{versione}}"
+matricola = "{{matricola}}"
+mac_address = "{{mac_address}}"
+note = "{{note}}"
+
+[steps.status_messages]
+updated = "La macchina {{codice}} esiste già: nessuna modifica."
+unchanged = "La macchina {{codice}} esiste già: nessuna modifica."
+conflict = "{{check.message|default:Conflitto}}"
+invalid = "Dati non validi: {{check.errors|json}}"
+
+[[steps]]
+id = "create"
+title = "Crea la macchina"
+kind = "api"
+method = "PUT"
+path = "/api/provisioning/v1/machines/{{codice|url}}"
+capture = "json"
+expect = { json = { status = "created" } }
+
+[steps.body]
+tipologia = "{{tipologia}}"
+nome = "{{nome}}"
+short_name = "{{short_name}}"
+codice_gestionale = "{{codice_gestionale}}"
+gruppo = "{{gruppo}}"
+versione = "{{versione}}"
+matricola = "{{matricola}}"
+mac_address = "{{mac_address}}"
+note = "{{note}}"
+
+[steps.status_messages]
+updated = "La macchina esiste già (creata nel frattempo?)."
+unchanged = "La macchina esiste già (creata nel frattempo?)."
+conflict = "{{create.message|default:Conflitto}}"
+invalid = "Dati non validi: {{create.errors|json}}"

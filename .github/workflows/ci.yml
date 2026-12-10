@@ -1,0 +1,72 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Interface, manual and backend: Linux is enough (and its minutes cost the least).
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Librerie di sistema per Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      # A new runner image must not reuse target/ built by the old one.
+      - name: Versione dell'immagine del runner
+        shell: bash
+        run: echo "RUNNER_IMAGE_VERSION=${ImageVersion:-none}" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ env.RUNNER_IMAGE_VERSION }}
+      - run: pnpm install --frozen-lockfile
+      - name: Interfaccia (TypeScript + build)
+        run: pnpm build
+      - name: Manuale (immagini, link, versioni)
+        run: pnpm docs:check
+      - name: Test dell'interfaccia
+        run: pnpm test
+      - name: Backend (Rust)
+        working-directory: src-tauri
+        run: cargo test --lib
+      - name: Interfaccia con backend finto (Playwright)
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:ui
+
+  # The macOS-only code (Touch ID, AppKit, pf) compiles only here.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Versione dell'immagine del runner
+        shell: bash
+        run: echo "RUNNER_IMAGE_VERSION=${ImageVersion:-none}" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ env.RUNNER_IMAGE_VERSION }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # Some tests use Linux tools (flock of the team archive, timeout, the pty of the serial
+      # ports): they run in the Linux job.
+      - name: Backend (Rust, macOS)
+        working-directory: src-tauri
+        run: >-
+          cargo test --lib -- --skip team:: --skip git::tests::scripts_on_a_real_repo --skip git::tests::timeout_ends_the_command --skip serial::tests::open_read_write_close_on_a_pty

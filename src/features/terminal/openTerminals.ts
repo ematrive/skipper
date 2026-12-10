@@ -1,0 +1,66 @@
+/**
+ * The terminals open in this window, for «Accesso da Claude Code» («cosa dice l'errore nel mio
+ * terminale?»): server, tab title and the last lines of screen and scrollback. Only read: Claude
+ * Code never writes here (its commands are typed in a new tab by `type_command`).
+ */
+import { sessionKey } from "../../lib/session";
+import type { TerminalApi } from "./TerminalPane";
+
+/** Terminal tabs reopened when the Terminal of this server is opened again (names and folders). */
+export const TERM_TABS_KEY = (id: string) => sessionKey(`connector:session:term:${id}`);
+
+/** «Chiudi tutto» on a server: its Terminale starts empty next time instead of reopening the tabs. */
+export function forgetTerminalTabs(id: string) {
+  try {
+    localStorage.removeItem(TERM_TABS_KEY(id));
+  } catch {
+    /* not persisted */
+  }
+}
+
+interface OpenTerminal {
+  /** Server name, or «Questo Mac». */
+  server: string;
+  production: boolean;
+  title: () => string;
+  api: TerminalApi;
+  /** A terminal of Questo Mac (the only ones Claude Code sessions of the Mac can run in). */
+  local?: boolean;
+  /** The tmux session of the tab, if any. */
+  tmux?: () => string | undefined;
+}
+
+const open = new Map<string, OpenTerminal>();
+
+export function registerTerminal(id: string, t: OpenTerminal | null) {
+  if (t) open.set(id, t);
+  else open.delete(id);
+}
+
+export function terminalsList() {
+  return [...open.entries()].map(([id, t]) => ({ id, server: t.server, production: t.production, title: t.title(), alive: t.api.alive() }));
+}
+
+/** The last `lines` lines (at most 500), or null when that terminal is not open. */
+export function terminalRead(id: string, lines: number): string | null {
+  const t = open.get(id);
+  return t ? t.api.lastLines(Math.max(1, Math.min(500, Math.floor(lines) || 100))) : null;
+}
+
+/**
+ * The tab of Questo Mac where a Claude Code session runs (see `features/home/claudeSessions.ts`):
+ * by its tmux session, or by the tab's shell among the session's process ancestors.
+ */
+export function terminalOfSession(pids: number[], tmux: string | null): string | null {
+  for (const [id, t] of open) {
+    if (!t.local) continue;
+    const name = t.tmux?.();
+    if (tmux && name) {
+      if (name === tmux) return id;
+      continue;
+    }
+    const pid = t.api.pid();
+    if (!tmux && pid && pids.includes(pid)) return id;
+  }
+  return null;
+}

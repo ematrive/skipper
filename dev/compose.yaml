@@ -1,0 +1,176 @@
+# Test environment: databases reachable ONLY through the sshd container,
+# mimicking customer servers (DB on 127.0.0.1 / docker network behind SSH).
+name: connector-dev
+
+services:
+  sshd:
+    build: ./sshd
+    ports:
+      - "127.0.0.1:2222:22"
+    volumes:
+      - ./ssh/authorized_keys:/authorized_keys/dev:ro
+    networks: [backend]
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpw
+      MYSQL_DATABASE: sinlog
+      MYSQL_USER: sinlog
+      MYSQL_PASSWORD: sinlogpw
+    volumes:
+      - ./seed/mysql.sql:/docker-entrypoint-initdb.d/01-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpw"]
+      interval: 3s
+      retries: 40
+    networks: [backend]
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sinlog
+      POSTGRES_PASSWORD: sinlogpw
+      POSTGRES_DB: sinlog
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sinlog"]
+      interval: 3s
+      retries: 40
+    networks: [backend]
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--requirepass", "redispw"]
+    networks: [backend]
+
+  # Optional engines (heavy: ~2 GB each). Start them explicitly, one at a time:
+  #   docker compose --profile extra up -d --wait sshd mssql   (or: sshd oracle, sshd s3, sshd mqtt)
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2019-latest
+    profiles: [extra]
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: Connector-Dev1
+      MSSQL_MEMORY_LIMIT_MB: "1536"
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:14330:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Connector-Dev1 -Q 'SELECT 1' || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P Connector-Dev1 -Q 'SELECT 1'"]
+      interval: 5s
+      retries: 40
+    networks: [backend]
+
+  # Oracle XE 21 (closer to the 19c customers run than Free 23ai). Service name XEPDB1.
+  oracle:
+    image: gvenzl/oracle-xe:21-slim
+    profiles: [extra]
+    environment:
+      ORACLE_PASSWORD: ConnectorDev1
+      APP_USER: conn
+      APP_USER_PASSWORD: ConnectorDev1
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:15210:1521"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      retries: 60
+    networks: [backend]
+
+  # S3-compatible gateway (versitygw on a POSIX folder, real SigV4 auth) for the file browser.
+  # Also reachable from sshd as s3:7070, to test S3 through an SSH tunnel.
+  s3:
+    image: versity/versitygw:v1.9.0
+    profiles: [extra]
+    environment:
+      ROOT_ACCESS_KEY: connector
+      ROOT_SECRET_KEY: connector-dev-secret
+      VGW_BACKEND: posix
+      VGW_BACKEND_ARG: /tmp/vgw
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /tmp/vgw && exec versitygw posix /tmp/vgw"]
+    ports:
+      - "127.0.0.1:17070:7070"
+    networks: [backend]
+
+  # MQTT broker (3.1.1 and 5, user sinlog / mqttpw), reachable only from sshd as mqtt:1883.
+  mqtt:
+    image: eclipse-mosquitto:2.0.20
+    profiles: [extra]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mosquitto_passwd -b -c /tmp/pw sinlog mqttpw
+        chown mosquitto:mosquitto /tmp/pw && chmod 0700 /tmp/pw
+        printf 'listener 1883\nallow_anonymous false\npassword_file /tmp/pw\n' > /tmp/m.conf
+        exec mosquitto -c /tmp/m.conf
+    networks: [backend]
+
+  # Node-RED without login (nodered:1880, 5.0 as in sinlog-infrastructure) and with adminAuth
+  # (nodered-auth:1880, admin / connector-dev, an older 3.1), reachable only from sshd. Flows on
+  # tmpfs: every start is empty.
+  nodered:
+    image: nodered/node-red:5.0
+    profiles: [extra]
+    tmpfs: ["/data:uid=1000,gid=1000"]
+    networks: [backend]
+
+  nodered-auth:
+    image: nodered/node-red:3.1
+    profiles: [extra]
+    tmpfs: ["/data:uid=1000,gid=1000"]
+    volumes:
+      - ./nodered/settings-auth.js:/usr/src/node-red/settings-auth.js:ro
+    command: ["--settings", "/usr/src/node-red/settings-auth.js"]
+    healthcheck:
+      disable: true
+    networks: [backend]
+
+  # InfluxDB 2.x (org dev, bucket sinlog with 3 days of SinLog-like data, token below),
+  # reachable only from sshd as influx:8086. Data on tmpfs: every start runs the setup and the
+  # seed again, so the points always cover the last 3 days (a volume would let them age out of
+  # the ranges the tests query).
+  influx:
+    image: influxdb:2.7
+    profiles: [extra]
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: connector-dev
+      DOCKER_INFLUXDB_INIT_ORG: dev
+      DOCKER_INFLUXDB_INIT_BUCKET: sinlog
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: connector-dev-token
+    volumes:
+      - ./seed/influx.sh:/docker-entrypoint-initdb.d/seed.sh:ro
+    tmpfs: [/var/lib/influxdb2, /etc/influxdb2]
+    healthcheck:
+      test: ["CMD", "sh", "-c", "influx query 'from(bucket: \"archivio\") |> range(start: -1m)' >/dev/null"]
+      interval: 5s
+      retries: 60
+    networks: [backend]
+
+  # Remote desktops, reachable from sshd: VNC (x11vnc on Xvfb with an xterm, password «vncpw») on
+  # desktop:5900; xrdp with TLS (user mario / rdppw) on desktop:3389; FreeRDP's shadow server of
+  # the same screen, TLS without login, on desktop:3390.
+  desktop:
+    image: alpine:3.20
+    profiles: [extra]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        apk add --no-cache x11vnc xvfb xterm font-dejavu xrdp xorgxrdp openssl freerdp xdotool >/dev/null
+        Xvfb :0 -screen 0 1024x768x24 &
+        sleep 1
+        DISPLAY=:0 xterm -geometry 100x30+40+40 -e sh -c 'echo Skipper VNC di prova; exec sh' &
+        openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/xrdp/key.pem -out /etc/xrdp/cert.pem -days 3650 -subj /CN=desktop >/dev/null 2>&1
+        sed -i 's|^certificate=.*|certificate=/etc/xrdp/cert.pem|; s|^key_file=.*|key_file=/etc/xrdp/key.pem|; s|^security_layer=.*|security_layer=tls|' /etc/xrdp/xrdp.ini
+        adduser -D mario && echo mario:rdppw | chpasswd
+        xrdp-sesman && xrdp
+        (cd /tmp && DISPLAY=:0 freerdp-shadow-cli /port:3390 /sec:tls -auth >/tmp/shadow.log 2>&1 &)
+        exec x11vnc -display :0 -forever -shared -passwd vncpw -rfbport 5900 -quiet
+    networks: [backend]
+
+networks:
+  backend: {}

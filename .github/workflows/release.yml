@@ -1,0 +1,108 @@
+# The macOS release (universal: Apple Silicon + Intel), published as a GitHub release when a tag
+# vX.Y.Z is pushed (docs/tecnico/rilascio-macos.md). The app looks at latest.json of the latest
+# release to update itself, and installs only updates signed with the key in the secrets.
+name: Rilascio
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag della release di prova (es. v1.47.0-rc.1): bozza, non annunciata alle app"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Versione dell'immagine del runner
+        shell: bash
+        run: echo "RUNNER_IMAGE_VERSION=${ImageVersion:-none}" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ env.RUNNER_IMAGE_VERSION }}-release
+      - run: pnpm install --frozen-lockfile
+      # The tag must match the version in package.json / tauri.conf.json / Cargo.toml.
+      - name: Versione e note dal CHANGELOG
+        run: |
+          version=$(node -p "require('./package.json').version")
+          base=${TAG#v}
+          [[ "${base%%-*}" == "$version" ]] || { echo "::error::il tag $TAG non corrisponde alla versione $version"; exit 1; }
+          node scripts/changelog-section.mjs "$version" > notes.md
+          printf '\n### Installazione\n\nScarica il file .dmg, aprilo e trascina Skipper in Applicazioni. Dettagli e primo avvio: [Installare Skipper](%s/blob/main/docs/manuale/015-installazione.md).\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" >> notes.md
+          {
+            echo "NOTES<<__NOTES__"
+            cat notes.md
+            echo "__NOTES__"
+          } >> "$GITHUB_ENV"
+      # The certificate is self-signed. tauri-action would import APPLE_CERTIFICATE itself, but then
+      # it accepts only Apple identities (Developer ID…): so it goes into a keychain of ours,
+      # trusted for signing code (on the Mac this was done once in Accesso Portachiavi), and
+      # Tauri gets only its name.
+      - name: Certificato di firma
+        env:
+          P12: ${{ secrets.APPLE_CERTIFICATE }}
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          [[ -n "$P12" && -n "$IDENTITY" ]] || { echo "::error::mancano i secrets APPLE_CERTIFICATE o APPLE_SIGNING_IDENTITY"; exit 1; }
+          kc="$RUNNER_TEMP/firma.keychain-db"
+          kcpw=$(openssl rand -hex 16)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -nokeys -clcerts -passin env:P12_PASSWORD -legacy -out "$RUNNER_TEMP/cert.pem" 2>/dev/null \
+            || openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -nokeys -clcerts -passin env:P12_PASSWORD -out "$RUNNER_TEMP/cert.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/cert.pem"
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/cert.pem"
+          security find-identity -v -p codesigning "$kc"
+          security find-identity -v -p codesigning "$kc" | grep -qF "\"$IDENTITY\"" \
+            || { echo "::error::il certificato «$IDENTITY» non è tra le identità di firma valide"; exit 1; }
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the updates: the app accepts only updates signed with this key.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Signs the app: always the same certificate, or macOS treats every version as another app.
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          # Optional: Skipper's own Google OAuth client (otherwise entered in Impostazioni → Google).
+          CONNECTOR_GOOGLE_CLIENT_ID: ${{ secrets.CONNECTOR_GOOGLE_CLIENT_ID }}
+          CONNECTOR_GOOGLE_CLIENT_SECRET: ${{ secrets.CONNECTOR_GOOGLE_CLIENT_SECRET }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: "Skipper ${{ env.TAG }}"
+          releaseBody: ${{ env.NOTES }}
+          releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
+          prerelease: ${{ contains(env.TAG, '-') }}
+          args: --target universal-apple-darwin
+      - name: Controlli sul pacchetto
+        run: |
+          app=src-tauri/target/universal-apple-darwin/release/bundle/macos/Skipper.app
+          bin="$app/Contents/MacOS/$(defaults read "$PWD/$app/Contents/Info" CFBundleExecutable)"
+          lipo -archs "$bin" | tee archs.txt
+          grep -q arm64 archs.txt && grep -q x86_64 archs.txt
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | tee sign.txt
+          if grep -q "Signature=adhoc" sign.txt; then echo "::error::firma ad-hoc: manca il certificato nei secrets"; exit 1; fi
+          grep -qF "Authority=${{ secrets.APPLE_SIGNING_IDENTITY }}" sign.txt
