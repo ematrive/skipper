@@ -16,6 +16,8 @@ import { useFloatSide } from "../../lib/webpages";
 import { openInvestigation } from "../agents/InvestigationDialog";
 
 const HIDDEN_KEY = "connector:helpdeskHidden";
+/** Reduced by hand to one bubble, like the brave pills: remembered until opened again. */
+const REDUCED_KEY = "connector:helpdeskReduced";
 export const OPEN_EVENT = "connector:helpdesk-open";
 
 export const gmailSearch = (r: HelpRequest) => `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(`rfc822msgid:${r.messageId}`)}`;
@@ -99,6 +101,15 @@ export function HelpdeskPills() {
   const now = useMinute();
   const [hidden, setHidden] = useState(loadHidden);
   const [expanded, setExpanded] = useState(false);
+  const [reduced, setReduced] = useState(() => localStorage.getItem(REDUCED_KEY) === "1");
+  const reduce = (r: boolean) => {
+    setReduced(r);
+    try {
+      localStorage.setItem(REDUCED_KEY, r ? "1" : "0");
+    } catch {
+      /* only a convenience */
+    }
+  };
   // Asked from the sidebar: every request waiting, also the older ones.
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -137,7 +148,7 @@ export function HelpdeskPills() {
       setBusy(null);
     }
   };
-  const collapsed = pills.length > 2 && !expanded;
+  const collapsed = !all && (reduced || (pills.length > 2 && !expanded));
   return (
     <div
       data-overlay-ignore={place.side === "over" ? undefined : ""}
@@ -149,10 +160,13 @@ export function HelpdeskPills() {
         <button
           role="status"
           className={`anim-pop flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2 text-xs font-semibold text-white shadow-lg ${pills.some((r) => r.urgent) ? "bg-red-600" : "bg-violet-600"}`}
-          onClick={() => setExpanded(true)}
+          onClick={() => {
+            setExpanded(true);
+            reduce(false);
+          }}
           title={pills.map((r) => `${r.serverName || r.fromDomain}: ${r.title}`).join("\n")}
         >
-          <Inbox className="size-3.5" /> {pills.length} richieste di assistenza
+          <Inbox className="size-3.5" /> {pills.length === 1 ? "1 richiesta di assistenza" : `${pills.length} richieste di assistenza`}
         </button>
       ) : (
         pills.map((r, i) => (
@@ -185,14 +199,15 @@ export function HelpdeskPills() {
             <button className="shrink-0 rounded-full p-0.5 hover:bg-white/20" onClick={() => hide(r.id)} title="Nascondi la pillola su questo Mac: la richiesta resta in attesa nella Home">
               <X className="size-3.5" />
             </button>
-            {i === 0 && (pills.length > 2 || all) && (
+            {i === 0 && (
               <button
                 className="shrink-0 rounded-full p-0.5 hover:bg-white/20"
                 onClick={() => {
                   setExpanded(false);
                   setAll(false);
+                  reduce(true);
                 }}
-                title="Riduci"
+                title="Riduci a una bolla con il numero delle richieste: un clic la riapre"
               >
                 <Minimize2 className="size-3.5" />
               </button>

@@ -4,6 +4,10 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+### Modificato
+
+- **Pillole delle richieste da helpdesk**: si riducono a una bolla con il numero delle richieste anche quando sono una o due, con l'icona a destra della prima pillola, come la barra della modalità brave; restano ridotte finché non le riapri con un clic.
+
 ## [1.48.0] - 2026-12-11
 
 ### Aggiunto
