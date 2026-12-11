@@ -167,9 +167,13 @@ export function gitBlock(b: Brief): string {
   return lines.join("\n");
 }
 
-/** What is pasted into Claude Code: the prompt, plus the git state when asked. No trailing newline (it would not press Enter in a bracketed paste, but it is noise). */
+/**
+ * What is pasted into Claude Code: the prompt, plus the git state when asked. No trailing newline.
+ * A space before a leading `!` or `/`: pasted first, `!` turns Claude Code's input into shell
+ * mode (Enter would run the prompt as a command) and `/` makes it a slash command.
+ */
 export function textToSend(body: string, brief: Brief | null, withGit: boolean): string {
-  const t = body.trim();
+  const t = body.trim().replace(/^[!/]/, (c) => ` ${c}`);
   return withGit && brief && (brief.branch || brief.status || brief.log) ? `${t}\n\n${gitBlock(brief)}` : t;
 }
 

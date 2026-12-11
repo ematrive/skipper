@@ -480,16 +480,22 @@ pub struct ActivePane {
     pub command: String,
     /// In copy mode (scrolling back): a paste would not reach the program.
     pub in_mode: bool,
+    /// Claude Code's input is in shell mode (`!`): what is pasted there would run as a command on
+    /// Enter. Read from the bottom of the screen («! for shell mode», Claude Code 2.1).
+    pub shell_mode: bool,
 }
 
 pub fn pane_script(session: &str) -> String {
-    format!("tmux display-message -p -t {} '#{{pane_current_command}}\t#{{pane_in_mode}}' 2>/dev/null", shell_quote(&format!("={session}:")))
+    let t = shell_quote(&format!("={session}:"));
+    format!("tmux display-message -p -t {t} '#{{pane_current_command}}\t#{{pane_in_mode}}' 2>/dev/null || exit 0\necho @@SCREEN; tmux capture-pane -p -t {t} 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 4")
 }
 
 pub fn parse_pane(out: &str) -> Option<ActivePane> {
-    let line = out.lines().map(str::trim_end).find(|l| !l.is_empty())?;
+    let (head, screen) = out.split_once("@@SCREEN").unwrap_or((out, ""));
+    let line = head.lines().map(str::trim_end).find(|l| !l.is_empty())?;
     let (command, mode) = line.split_once('\t').unwrap_or((line, "0"));
-    Some(ActivePane { command: command.trim().to_string(), in_mode: mode.trim() == "1" })
+    let shell_mode = screen.lines().any(|l| l.trim_start().starts_with("! for shell mode"));
+    Some(ActivePane { command: command.trim().to_string(), in_mode: mode.trim() == "1", shell_mode })
 }
 
 /// What runs in the active pane of tmux session `session` now (None: no such session).
@@ -532,10 +538,12 @@ mod tests {
         assert_eq!((b.branch.as_str(), b.status.as_str(), b.log.as_str()), ("main", " M src/a.ts\n?? b.rs", "abc Uno"));
         assert_eq!(b.claude_md, "# Regole\n\n- una");
         assert_eq!(parse_brief(""), Brief::default(), "no folder: nothing");
-        assert_eq!(pane_script("progetto-a'b"), "tmux display-message -p -t '=progetto-a'\\''b:' '#{pane_current_command}\t#{pane_in_mode}' 2>/dev/null");
-        assert_eq!(parse_pane("claude\t0\n"), Some(ActivePane { command: "claude".into(), in_mode: false }));
-        assert_eq!(parse_pane("zsh\t1"), Some(ActivePane { command: "zsh".into(), in_mode: true }));
+        assert!(pane_script("progetto-a'b").starts_with("tmux display-message -p -t '=progetto-a'\\''b:' '#{pane_current_command}\t#{pane_in_mode}' 2>/dev/null || exit 0\necho @@SCREEN; tmux capture-pane -p -t '=progetto-a'\\''b:'"));
+        assert_eq!(parse_pane("claude\t0\n@@SCREEN\n❯ Try \"fix\"\n  ⏵⏵ auto mode on (shift+tab to cycle)\n"), Some(ActivePane { command: "claude".into(), in_mode: false, shell_mode: false }));
+        assert_eq!(parse_pane("claude\t0\n@@SCREEN\n!  ls\n  ! for shell mode\n").map(|p| p.shell_mode), Some(true));
+        assert_eq!(parse_pane("zsh\t1"), Some(ActivePane { command: "zsh".into(), in_mode: true, shell_mode: false }));
         assert_eq!(parse_pane(""), None);
+        assert_eq!(parse_pane("@@SCREEN\n"), None, "no such session");
     }
 
     #[test]

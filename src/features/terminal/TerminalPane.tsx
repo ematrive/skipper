@@ -29,6 +29,8 @@ export interface TerminalApi {
   send(text: string): void;
   /** Pastes text as a paste (bracketed paste: shells and Claude Code don't run it line by line). */
   paste(text: string): void;
+  /** The program asked for bracketed paste: a paste reaches it whole, its newlines don't press Enter. */
+  bracketedPaste(): boolean;
   focus(): void;
   pid(): number | null;
   /** Shell still running. */
@@ -298,6 +300,7 @@ export const TerminalPane = forwardRef<
       if (stateRef.current === "open") void termApi.write(termId, text);
     },
     paste: (text) => void pasteChecked(text),
+    bracketedPaste: () => !!term.current?.modes.bracketedPasteMode,
     focus: () => term.current?.focus(),
     pid: () => pid.current,
     alive: () => stateRef.current === "open",

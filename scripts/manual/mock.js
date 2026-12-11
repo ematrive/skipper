@@ -776,6 +776,8 @@
           const t = { id: a.channel.id, i: 0, line: "" };
           window.__terms[a.termId] = t;
           if (a.tmux) window.__tmuxOpen = { ...(window.__tmuxOpen || {}), [a.termId]: a.tmux };
+          // Claude Code in the project's session asks for bracketed paste, as the real one does.
+          if (a.tmux === "progetto-acme") setTimeout(() => t.send("\x1b[?2004h"), 80);
           const send = (text) => cbs[t.id]?.({ index: t.i++, message: { type: "data", b64: btoa(unescape(encodeURIComponent(text))) } });
           t.send = send;
           if (a.connId === "local") setTimeout(() => send(`\x1b]1337;ConnectorPid=4242\x07Last login: Sun Nov  8 09:12:44 on ttys001\r\n\x1b[1mutente@MacBook-Pro\x1b[0m ${a.cwd ? a.cwd.split("/").pop() : "~"} % `), 50);
@@ -857,7 +859,7 @@
         }
         case "projects_files": return ["src/ClientList.tsx", "src/clients/api.ts", "README.md", "CLAUDE.md"];
         case "projects_brief": return { branch: "main", status: " M src/ClientList.tsx", log: "4f2a91c Clienti: colonna data", claudeMd: "# Regole\n- i test con pnpm test" };
-        case "projects_active_pane": window.__panesAsked = (window.__panesAsked ?? 0) + 1; return window.__activePane ?? { command: "claude", inMode: false };
+        case "projects_active_pane": window.__panesAsked = (window.__panesAsked ?? 0) + 1; return window.__activePane ?? { command: "claude", inMode: false, shellMode: false };
         case "tmux_windows": return [{ index: 0, name: a.session === "progetto-acme" ? "claude" : "bash", active: true, panes: 1 }];
         case "tmux_kill": window.__tmuxKilled = [...(window.__tmuxKilled || []), a.name]; return null;
         // Updates: only when a test sets window.__mockUpdate (keeps the manual screenshots unchanged).

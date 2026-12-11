@@ -311,19 +311,26 @@ export function TerminalWorkspace({ conn, request, agents = false, brave = false
       const open = tabsRef.current.find((t) => t.tmux === request.tmux);
       if (request.paste) {
         const text = request.paste;
-        if (open) {
-          showTab(open.id);
-          setTimeout(() => apis.current.get(open.id)?.paste(text), 50);
-          return;
-        }
-        // Attached now: pasted once its terminal is open and tmux has drawn the screen.
         void (async () => {
-          const id = await openTab(undefined, undefined, request.tmux);
-          for (let i = 0; i < 50 && id && !apis.current.get(id)?.alive(); i++) await new Promise((r) => setTimeout(r, 100));
-          await new Promise((r) => setTimeout(r, 800));
-          const api = id ? apis.current.get(id) : undefined;
-          if (api?.alive()) api.paste(text);
-          else notify("Il terminale del progetto non si è aperto: il prompt non è stato incollato", "err");
+          let id = open?.id;
+          if (open) showTab(open.id);
+          else id = await openTab(undefined, undefined, request.tmux);
+          // Only as a bracketed paste: without it xterm sends each newline as Enter, and the first
+          // line would be submitted. Claude Code asks for it; a tab just attached gets it from tmux.
+          const ready = () => {
+            const api = id ? apis.current.get(id) : undefined;
+            return api?.alive() && api.bracketedPaste() ? api : null;
+          };
+          const until = Date.now() + 5000;
+          while (!ready() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+          const api = ready();
+          if (api) {
+            api.paste(text);
+            notify("Prompt incollato in Claude Code: rileggilo e premi Invio");
+          } else {
+            await clipboardWrite(text).catch(() => {});
+            notify("Il terminale del progetto non ha attivo l'incolla protetto, e le righe partirebbero una alla volta: non incollo, il prompt è negli appunti", "warn", { ms: 8000 });
+          }
         })();
         return;
       }

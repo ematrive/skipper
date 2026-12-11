@@ -21,7 +21,7 @@ import { markdownEditing } from "../../lib/mdEdit";
 import { emptyNote, noteTitle, type NoteItem } from "../../lib/noteText";
 import { dropNote, noteBase, notesApi, putNote, useNotes } from "../../lib/notes";
 import { notify, notifyError } from "../../lib/notify";
-import type { Project, Session } from "../../lib/projects";
+import { projectTmux, type Project, type Session } from "../../lib/projects";
 import { appendAnswer, appendLine, atQuery, briefText, changedEnough, hintsContext, interviewContext, isClaudePane, parseHints, parseQuestions, textToSend, type Answered, type Brief, type Hint, type Question } from "../../lib/promptAi";
 import { CHECK_IDS, CHECKS, checkPrompt, type CheckId } from "../../lib/promptCheck";
 import { setSetting, useSettings } from "../../lib/settings";
@@ -347,7 +347,8 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
   const withClaude = sessions.filter((s) => s.claude.length > 0);
   const choices = withClaude.length ? withClaude : sessions;
   const [session, setSession] = useState("");
-  const target = choices.find((s) => s.name === session)?.name ?? choices.find((s) => s.attached)?.name ?? choices[0]?.name ?? "";
+  // The state is read every 30 s: until then, the project's own session (checked live before pasting).
+  const target = choices.find((s) => s.name === session)?.name ?? choices.find((s) => s.attached)?.name ?? choices[0]?.name ?? projectTmux(project);
   const [sending, setSending] = useState(false);
   const textNow = async () => textToSend(draftRef.current?.body ?? "", settings.promptGit ? await getBrief() : null, settings.promptGit);
   const copyPrompt = async () => {
@@ -367,12 +368,13 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
       const pane = await projectsApi.activePane(serverId, target);
       if (!pane) return notify(`La sessione tmux «${target}» non c'è più: riapri il progetto o usa Copia`, "warn");
       if (pane.inMode) return notify(`La sessione «${target}» è in modalità scorrimento: premi q nel terminale e riprova`, "warn");
+      if (pane.shellMode) return notify(`Claude Code in «${target}» è in modalità shell (!): con Invio il prompt partirebbe come comando. Esci con ⌫ nel campo vuoto e riprova`, "warn", { ms: 8000 });
       if (!isClaudePane(pane.command)) {
         await copy(text).catch(() => {});
         return notify(`In «${target}» non c'è Claude Code in primo piano (c'è «${pane.command || "?"}»): non incollo, il prompt è negli appunti`, "warn", { ms: 8000 });
       }
+      // The terminal pastes it, once its program asked for bracketed paste (and says so).
       onSend(target, text);
-      notify("Prompt incollato in Claude Code: rileggilo e premi Invio");
     } catch (e) {
       notifyError(e, "Prompt non inviato");
     } finally {
@@ -444,7 +446,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
                 className="btn btn-primary"
                 onClick={() => void send()}
                 disabled={!body.trim() || !target || sending}
-                title={target ? `Incolla il prompt nel Claude Code della sessione «${target}», senza premere Invio` : "Nessuna sessione tmux del progetto: apri il terminale del progetto con Claude Code, oppure usa Copia"}
+                title={`Incolla il prompt nel Claude Code della sessione «${target}», senza premere Invio`}
               >
                 {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Invia a Claude Code
               </button>
@@ -461,8 +463,9 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
       </div>
 
       {draft && (
-        <aside className="relative flex shrink-0 flex-col overflow-y-auto border-l border-zinc-200 text-sm dark:border-zinc-800" style={{ width: sidePane.size }}>
+        <aside className="relative shrink-0 border-l border-zinc-200 text-sm dark:border-zinc-800" style={{ width: sidePane.size }}>
           {sidePane.handle}
+          <div className="h-full overflow-y-auto">
           {/* The Intervista */}
           <section className="border-b border-zinc-200 p-3 dark:border-zinc-800">
             {!iv ? (
@@ -623,6 +626,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
               </>
             )}
           </section>
+          </div>
         </aside>
       )}
       {checksMenu && <ContextMenu {...checksMenu} onClose={() => setChecksMenu(null)} />}

@@ -19,5 +19,5 @@ export const projectsApi = {
   /** Branch, changes, last commits and CLAUDE.md of the project, as context of its prompts. */
   brief: (serverId: string, path: string) => invoke<Brief>("projects_brief", { serverId, path }),
   /** What runs in front in tmux session `session` now (null: no such session). */
-  activePane: (serverId: string, session: string) => invoke<{ command: string; inMode: boolean } | null>("projects_active_pane", { serverId, session }),
+  activePane: (serverId: string, session: string) => invoke<{ command: string; inMode: boolean; shellMode: boolean } | null>("projects_active_pane", { serverId, session }),
 };

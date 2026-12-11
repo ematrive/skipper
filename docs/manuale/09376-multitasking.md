@@ -131,7 +131,13 @@ L'Intervista usa il modello scelto in **Impostazioni → Assistente**.
 
 **Invia a Claude Code** incolla il prompt nella sessione tmux del progetto e ti porta al terminale. **Invio non viene premuto**: rileggi il prompt in Claude Code e lo mandi tu. Se il progetto ha più sessioni, accanto al pulsante scegli quella giusta; vengono prima quelle con Claude Code.
 
-Subito prima di incollare, Skipper controlla che in primo piano nella sessione ci sia davvero Claude Code. Se c'è una shell o un altro programma non incolla, perché in una shell le righe del prompt potrebbero partire come comandi una per una, e mette il prompt negli appunti. Se la sessione è in modalità scorrimento, chiede di uscirne con <kbd>q</kbd>.
+Subito prima di incollare, Skipper controlla che in primo piano nella sessione ci sia davvero Claude Code. Se c'è una shell o un altro programma non incolla, perché in una shell le righe del prompt potrebbero partire come comandi una per una, e mette il prompt negli appunti. Non incolla nemmeno:
+
+- se la sessione è in modalità scorrimento: esci con <kbd>q</kbd>;
+- se il campo di Claude Code è in modalità shell (`!`): con Invio il prompt partirebbe come comando. Esci con <kbd>⌫</kbd> nel campo vuoto;
+- se il terminale non ha attivo l'incolla protetto, che tiene insieme le righe: anche in questo caso il prompt va negli appunti.
+
+Un prompt che comincia con `!` o `/` viene incollato con uno spazio davanti, così Claude Code non passa in modalità shell e non lo prende per un comando come `/clear`.
 
 **Copia** mette il prompt negli appunti. **Includi stato git** aggiunge in fondo al testo inviato o copiato il branch, i file modificati e gli ultimi commit.
 

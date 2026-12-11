@@ -167,7 +167,9 @@ export function NotesView() {
   );
 
   const create = useCallback(
-    (kind: NoteKind, title = "") => {
+    (asked: NoteKind, title = "") => {
+      // Under the «Prompt» filter a new note is a plain one: prompts are made in their project.
+      const kind = asked === "prompt" ? "note" : asked;
       const n = { ...emptyNote(kind), id: crypto.randomUUID(), title, tags: filter.tag ? [filter.tag] : [] };
       if (kind === "meeting") n.meetingAt = toLocalInput(new Date().toISOString());
       open(n, true);

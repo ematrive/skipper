@@ -36,6 +36,8 @@ assert.equal(appendAnswer("Fai X.", { domanda: "Q", risposta: " " }), "Fai X.", 
 
 // Sending.
 assert.equal(textToSend("  Fai X.\n\n", b, false), "Fai X.");
+assert.equal(textToSend("! ls -la\n- poi", null, false), " ! ls -la\n- poi", "no shell mode in Claude Code");
+assert.equal(textToSend("/clear la cache", null, false), " /clear la cache", "no slash command");
 assert.match(textToSend("Fai X.", b, true), /^Fai X\.\n\n## Stato del repository\nBranch: `main`\n\nFile modificati:\n```\n M a\.ts\n```/);
 assert.equal(textToSend("Fai X.", { branch: "", status: "", log: "", claudeMd: "x" }, true), "Fai X.");
 assert.ok(isClaudePane("claude") && isClaudePane("2.1.337"));

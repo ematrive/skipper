@@ -1599,7 +1599,7 @@ await step("Prompt di un progetto: controlli, @file, suggerimenti, Intervista, i
   await p.getByText("Domande finite", { exact: false }).waitFor({ timeout: 3000 });
   await ed.getByText("Chi può vedere gli archiviati? Solo gli admin").waitFor({ timeout: 3000 });
   // A shell in front: nothing pasted, the prompt in the clipboard.
-  await p.evaluate(() => { window.__activePane = { command: "zsh", inMode: false }; window.__typed = ""; });
+  await p.evaluate(() => { window.__activePane = { command: "zsh", inMode: false, shellMode: false }; window.__typed = ""; });
   await p.getByRole("button", { name: "Invia a Claude Code" }).click();
   await p.getByText("non c'è Claude Code in primo piano", { exact: false }).first().waitFor({ timeout: 3000 });
   await p.waitForTimeout(500);
@@ -1609,7 +1609,7 @@ await step("Prompt di un progetto: controlli, @file, suggerimenti, Intervista, i
   await p.getByRole("button", { name: "Invia a Claude Code" }).click();
   await p.waitForFunction(() => (window.__typed || "").includes("## Chiarimenti"), null, { timeout: 5000 });
   const typed = await p.evaluate(() => window.__typed);
-  if (!typed.startsWith("- migliora la lista dei clienti")) throw new Error("testo incollato: " + typed.slice(0, 80));
+  if (!typed.startsWith("\x1b[200~- migliora la lista dei clienti") || !typed.endsWith("\x1b[201~")) throw new Error("non incollato come bracketed paste: " + JSON.stringify(typed.slice(0, 60)));
   if (await p.evaluate(() => window.__panesAsked) < 2) throw new Error("pane non controllato prima di incollare");
   await p.getByText("Prompt incollato in Claude Code", { exact: false }).first().waitFor({ timeout: 3000 });
   // A prompt is a note of kind «prompt» of its project; opened as ⌘K does, it comes back in its project, never in «Note».
