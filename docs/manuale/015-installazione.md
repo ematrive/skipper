@@ -26,7 +26,7 @@ Se la versione che hai scaricato è firmata e notarizzata da Apple, si apre subi
 xattr -dr com.apple.quarantine /Applications/Skipper.app
 ```
 
-Dopo il primo avvio Skipper si apre normalmente.
+Dopo il primo avvio Skipper si apre normalmente. Lo sblocco vale per la copia scaricata: se scarichi a mano un altro `.dmg` va ripetuto. Gli aggiornamenti installati dall'app con **Aggiorna e riavvia** (vedi [Aggiornare](#aggiornare)) non lo chiedono, perché il file non passa dal browser.
 
 ## Permessi richiesti
 
