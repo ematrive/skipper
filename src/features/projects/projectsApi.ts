@@ -18,6 +18,10 @@ export const projectsApi = {
   files: (serverId: string, path: string) => invoke<string[]>("projects_files", { serverId, path }),
   /** Branch, changes, last commits and CLAUDE.md of the project, as context of its prompts. */
   brief: (serverId: string, path: string) => invoke<Brief>("projects_brief", { serverId, path }),
+  /** Functions, classes and types defined in the project, for `@` in «Prompt». */
+  symbols: (serverId: string, path: string) => invoke<{ name: string; kind: string; file: string; line: number }[]>("projects_symbols", { serverId, path }),
+  /** Adds `rules` as points to the project's CLAUDE.md (only appends). */
+  appendClaudeMd: (serverId: string, path: string, rules: string[]) => invoke<void>("projects_append_claude_md", { serverId, path, rules }),
   /** What runs in front in tmux session `session` now (null: no such session). */
   activePane: (serverId: string, session: string) => invoke<{ command: string; inMode: boolean; shellMode: boolean } | null>("projects_active_pane", { serverId, session }),
 };

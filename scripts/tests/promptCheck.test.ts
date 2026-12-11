@@ -1,6 +1,6 @@
 // Tests of the local checks of «Prompt»: node --experimental-strip-types scripts/tests/promptCheck.test.ts
 import assert from "node:assert/strict";
-import { checkPrompt } from "../../src/lib/promptCheck.ts";
+import { checkPrompt, normRule, repeatedRules } from "../../src/lib/promptCheck.ts";
 
 const ids = (t: string, off: Parameters<typeof checkPrompt>[1] = []) => checkPrompt(t, off).missing.map((m) => m.id);
 
@@ -40,3 +40,14 @@ const n = checkPrompt(text);
 assert.deepEqual(n.marks.filter((m) => m.id === "negation").map((m) => text.slice(m.from, m.to)), ["non usare"]);
 assert.equal(n.marks[0].from, 2);
 assert.equal(checkPrompt(text, ["negation", "pronoun"]).marks.length, 0);
+
+// Rules repeated in 3 prompts: proposed for CLAUDE.md, unless there already or ignored.
+const rule = "compila sempre con il limite di memoria";
+const bodies = [`- ${rule}\n- altro`, `Fai X.\n\n* Compila sempre con il limite di memoria.`, `- [ ] ${rule}`, `# ${rule}\n\`\`\`\n${rule}\n\`\`\``, "corta corta"];
+assert.equal(normRule("  - [x] Compila  sempre.  "), "compila sempre");
+assert.deepEqual(repeatedRules(bodies, ""), [{ key: rule, text: rule, count: 3 }], "headings and code don't count");
+assert.deepEqual(repeatedRules(bodies.slice(0, 2), ""), [], "two prompts are not enough");
+assert.deepEqual(repeatedRules(bodies, "# Regole\n- Compila sempre con il limite di memoria!"), []);
+assert.deepEqual(repeatedRules(bodies, "", [rule]), []);
+assert.deepEqual(repeatedRules(["- usa pnpm", "- usa pnpm", "- usa pnpm"], ""), [], "fewer than 4 words");
+assert.deepEqual(repeatedRules([`- ${rule}\n- ${rule}`, "x", "y"], ""), [], "counted once per prompt");

@@ -835,6 +835,8 @@
           answers.newsArticle = "L'articolo racconta la seduta di ieri a Piazza Affari: il FTSE MIB ha chiuso in rialzo dell'1,2%, trainato dalle banche dopo i conti del trimestre.\n\n- Le utility hanno perso terreno con il calo del prezzo del gas.\n- Gli analisti citati si aspettano volatilità fino alla riunione della banca centrale.";
           answers.promptHints = JSON.stringify({ suggerimenti: [{ tipo: "domanda", testo: "Gli archiviati si vedono anche nella ricerca?", aggiunta: "Gli archiviati compaiono anche nella ricerca: <sì/no>." }] });
           answers.promptInterview = JSON.stringify({ domande: [{ domanda: "Chi può vedere gli archiviati?", perche: "permessi", opzioni: ["Tutti", "Solo gli admin"] }, { domanda: "Come verifico che funziona?", perche: "verifica", opzioni: [] }] });
+          answers.promptRewrite = "Correggi il login: dopo il cambio password l'utente resta fuori.\n\n## Verifica\n\n- Un test che fallisce prima e passa dopo\n";
+          answers.promptAnalyze = JSON.stringify({ problemi: [{ gravita: "bassa", problema: "Manca il browser", citazione: "" }, { gravita: "alta", problema: "Non dice quale login", citazione: "il login", proposta: "Il login è quello di <pagina>." }] });
           answers.ask = "La query conta i job in coda per ogni coda. Per vedere anche quelli falliti:\n\n```sql\nSELECT queue, COUNT(*) FROM failed_jobs GROUP BY queue;\n```";
           window.__aiRequests = [...(window.__aiRequests || []), a.request];
           const text = answers[a.request.task] ?? "Risposta di prova dell'Assistente.";
@@ -858,7 +860,9 @@
             repos: a.paths.map((x) => ({ path: x, abs, exists: true, branch: "main", changes: 2 })) };
         }
         case "projects_files": return ["src/ClientList.tsx", "src/clients/api.ts", "README.md", "CLAUDE.md"];
-        case "projects_brief": return { branch: "main", status: " M src/ClientList.tsx", log: "4f2a91c Clienti: colonna data", claudeMd: "# Regole\n- i test con pnpm test" };
+        case "projects_brief": return { branch: "main", status: " M src/ClientList.tsx", log: "4f2a91c Clienti: colonna data", claudeMd: window.__claudeMd ?? "# Regole\n- i test con pnpm test" };
+        case "projects_symbols": return [{ name: "ClientList", kind: "function", file: "src/ClientList.tsx", line: 5 }, { name: "Client", kind: "class", file: "app/Models/Client.php", line: 12 }];
+        case "projects_append_claude_md": window.__claudeAppend = a.rules; window.__claudeMd = (window.__claudeMd ?? "# Regole\n- i test con pnpm test") + "\n" + a.rules.map((r) => `- ${r}`).join("\n"); return null;
         case "projects_active_pane": window.__panesAsked = (window.__panesAsked ?? 0) + 1; return window.__activePane ?? { command: "claude", inMode: false, shellMode: false };
         case "tmux_windows": return [{ index: 0, name: a.session === "progetto-acme" ? "claude" : "bash", active: true, panes: 1 }];
         case "tmux_kill": window.__tmuxKilled = [...(window.__tmuxKilled || []), a.name]; return null;

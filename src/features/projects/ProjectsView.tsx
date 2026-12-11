@@ -624,8 +624,12 @@ export function ProjectsView(editing: Editing) {
   }, [active]);
 
   // A prompt opened from «Note» or ⌘K (lib/prompts.ts): its project's tab, on «Prompt».
-  const [promptAsk, setPromptAsk] = useState<PromptRequest | null>(() => takePromptRequest());
+  // Taken in an effect, not in useState's initializer: React may call that twice, and the second
+  // call would find the request already taken.
+  const [promptAsk, setPromptAsk] = useState<PromptRequest | null>(null);
   useEffect(() => {
+    const first = takePromptRequest();
+    if (first) setPromptAsk(first);
     const on = () => setPromptAsk(takePromptRequest());
     window.addEventListener(PROMPT_EVENT, on);
     return () => window.removeEventListener(PROMPT_EVENT, on);

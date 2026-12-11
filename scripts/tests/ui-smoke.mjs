@@ -29,7 +29,9 @@ await p.goto("http://localhost:1431/");
 for (const g of ["Più server", "Confronti e copie"]) await p.getByText(g, { exact: true }).first().click().catch(() => {});
 await p.getByText("Demo MySQL").first().waitFor();
 let failed = 0;
+// ONLY=testo|altro: only the steps whose name contains one of them (and the final check of the page errors).
 const step = async (name, fn) => {
+  if (process.env.ONLY && !process.env.ONLY.split("|").some((o) => name.includes(o)) && name !== "nessun errore nella pagina") return;
   try { await fn(); console.log("✓", name); } catch (e) { failed++; console.log("✗", name, "—", e.message.split("\n")[0]); await p.screenshot({ path: `${shots}/fail-${name.replace(/\W+/g, "_")}.png` }); }
 };
 for (const [tool, text] of [["Dashboard", "Dashboard"], ["Comandi su più server", "Comandi su più server"], ["Confronto dati", "Confronto dati"]]) {
@@ -1620,6 +1622,69 @@ await step("Prompt di un progetto: controlli, @file, suggerimenti, Intervista, i
   await p.evaluate(async (id) => { const { openNotes } = await import("/src/lib/notes.ts"); openNotes({ select: id }); }, saved.id);
   await p.getByRole("button", { name: "Invia a Claude Code" }).waitFor({ timeout: 5000 });
   await p.locator(".cm-content:visible").getByText("Chi può vedere gli archiviati? Solo gli admin").first().waitFor({ timeout: 3000 });
+  await p.evaluate(async () => { const { setSetting } = await import("/src/lib/settings.ts"); setSetting("projectsView", false); window.__projects = []; });
+});
+await step("Prompt: modello, @funzione, Analizza, Sistema con «Tieni il mio», regola ripetuta in CLAUDE.md", async () => {
+  await p.evaluate(async () => {
+    const { setSetting } = await import("/src/lib/settings.ts");
+    setSetting("projectsView", true);
+    setSetting("projectsDevServer", "f1");
+    setSetting("promptHints", false);
+    setSetting("aiConsent", true);
+    window.__projects = [{ id: "p1", name: "Acme", kind: "cliente", devPath: "~/projects/acme", servers: [], active: false, openedAt: 0, notes: "" }];
+    const { openPromptsOf } = await import("/src/lib/prompts.ts");
+    openPromptsOf("p1");
+  });
+  // From the «Bug» template: the cursor on its first <...>, replaced by what is typed.
+  await p.locator("[data-prompt-templates]:visible").click({ timeout: 8000 });
+  await p.getByRole("menuitem", { name: "Bug", exact: true }).click();
+  const ed = p.locator(".cm-content:visible").first();
+  await ed.getByText("Comportamento atteso", { exact: false }).waitFor({ timeout: 3000 });
+  await p.waitForTimeout(200);
+  await p.keyboard.type("il login");
+  await ed.getByText("Correggi il login.", { exact: true }).waitFor({ timeout: 3000 });
+  // A definition with @: written with its file and line.
+  await p.keyboard.press("ControlOrMeta+End");
+  await p.keyboard.type("\nvedi @Clie");
+  await p.locator(".cm-tooltip-autocomplete").getByText("app/Models/Client.php:12", { exact: false }).waitFor({ timeout: 3000 });
+  await p.locator(".cm-tooltip-autocomplete li").filter({ hasText: "function · src/ClientList.tsx:5" }).click();
+  await ed.getByText("vedi `ClientList` (src/ClientList.tsx:5)", { exact: false }).waitFor({ timeout: 3000 });
+  // Analizza: the most serious first; a click selects the quote in the text.
+  await p.getByRole("button", { name: "Analizza" }).click();
+  const an = p.locator("[data-prompt-analysis]");
+  await an.getByText("Non dice quale login").waitFor({ timeout: 5000 });
+  if (!(await an.locator("li").first().innerText()).includes("Non dice quale login")) throw new Error("i problemi non sono in ordine di gravità");
+  await an.getByText("Non dice quale login").click();
+  const sel = await p.evaluate(() => document.getSelection()?.toString());
+  if (sel !== "il login") throw new Error("citazione non selezionata: " + sel);
+  await an.getByRole("button", { name: "Aggiungi" }).click();
+  await ed.getByText("Il login è quello di <pagina>.", { exact: false }).waitFor({ timeout: 3000 });
+  // Sistema: changes from the draft, one block put back, then applied.
+  await p.getByRole("button", { name: "Sistema" }).click();
+  await p.getByRole("button", { name: "Applica" }).waitFor({ timeout: 8000 });
+  const reverts = p.locator(".cm-connector-revert:visible");
+  const before = await reverts.count();
+  if (!before) throw new Error("nessun blocco da tenere");
+  await reverts.first().dispatchEvent("mousedown");
+  await p.waitForFunction((n) => document.querySelectorAll(".cm-connector-revert").length < n, before, { timeout: 3000 });
+  await p.getByRole("button", { name: "Applica" }).click();
+  await p.locator(".cm-content:visible").first().getByText("Un test che fallisce prima e passa dopo", { exact: false }).waitFor({ timeout: 3000 });
+  if (await p.getByRole("button", { name: "Applica" }).count()) throw new Error("revisione ancora aperta");
+  // The same rule in three prompts of the project: proposed for CLAUDE.md, then gone from the list.
+  await p.evaluate(async () => {
+    const at = new Date().toISOString();
+    const mk = (i) => ({ id: `rp${i}`, kind: "prompt", project: "p1", title: `Regole ${i}`, body: `Fai la cosa ${i}.\n- compila sempre con il limite di memoria`, tags: [], pinned: false, done: false, doneAt: null, remindAt: null, reminded: false, meetingAt: null, attendees: [], createdAt: at, updatedAt: at });
+    window.__notes = [...(window.__notes ?? []), mk(1), mk(2), mk(3)];
+    const { reloadNotes } = await import("/src/lib/notes.ts");
+    await reloadNotes();
+  });
+  const rules = p.locator("[data-prompt-rules]");
+  await rules.getByText("compila sempre con il limite di memoria").waitFor({ timeout: 5000 });
+  await rules.getByText("in 3 prompt").waitFor({ timeout: 2000 });
+  await rules.getByRole("button", { name: "Aggiungi a CLAUDE.md" }).click();
+  await p.getByRole("button", { name: "Aggiungi", exact: true }).last().click();
+  await p.waitForFunction(() => JSON.stringify(window.__claudeAppend) === JSON.stringify(["compila sempre con il limite di memoria"]), null, { timeout: 3000 });
+  await rules.waitFor({ state: "detached", timeout: 5000 });
   await p.evaluate(async () => { const { setSetting } = await import("/src/lib/settings.ts"); setSetting("projectsView", false); window.__projects = []; });
 });
 await step("nessun errore nella pagina", async () => { if (errors.length) throw new Error(errors.slice(0, 5).join(" | ")); });

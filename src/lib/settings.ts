@@ -89,6 +89,10 @@ export interface Settings {
   promptChecksOff: string[];
   /** «Prompt»: the git state added to the text sent to Claude Code. */
   promptGit: boolean;
+  /** «Prompt»: the user's templates for a new prompt (lib/promptTemplates.ts). */
+  promptTemplates: { name: string; body: string }[];
+  /** «Prompt»: repeated rules not to propose for CLAUDE.md, by project id (normalized lines). */
+  promptIgnoredRules: Record<string, string[]>;
   // Assistente (Claude Code of this Mac)
   /** Buttons of the Assistente in Git, SQL, terminal, logs and the palette. */
   aiEnabled: boolean;
@@ -159,6 +163,8 @@ export const DEFAULTS: Settings = {
   promptHints: true,
   promptChecksOff: [],
   promptGit: false,
+  promptTemplates: [],
+  promptIgnoredRules: {},
   aiEnabled: true,
   aiModel: "sonnet",
   aiMask: true,

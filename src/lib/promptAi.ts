@@ -82,6 +82,52 @@ export function parseQuestions(answer: string): Question[] {
     .slice(0, 5);
 }
 
+export type Severity = "alta" | "media" | "bassa";
+export interface Issue {
+  gravita: Severity;
+  problema: string;
+  /** The piece of the draft it is about ("" = the whole prompt). */
+  citazione: string;
+  proposta?: string;
+}
+
+const SEVERITIES: Severity[] = ["alta", "media", "bassa"];
+
+/** The problems of an answer of `promptAnalyze` (at most 8, most serious first); throws when it is not the JSON asked. */
+export function parseIssues(answer: string): Issue[] {
+  const o = jsonOf(answer);
+  if (!o || !Array.isArray(o.problemi)) throw new Error("risposta di Claude non leggibile");
+  return o.problemi
+    .map((x): Issue | null => {
+      const r = (x ?? {}) as Record<string, unknown>;
+      const problema = str(r.problema);
+      if (!problema) return null;
+      const gravita = SEVERITIES.includes(r.gravita as Severity) ? (r.gravita as Severity) : "media";
+      const proposta = str(r.proposta);
+      return { gravita, problema, citazione: str(r.citazione), ...(proposta ? { proposta } : {}) };
+    })
+    .filter((i): i is Issue => !!i)
+    .sort((a, b) => SEVERITIES.indexOf(a.gravita) - SEVERITIES.indexOf(b.gravita))
+    .slice(0, 8);
+}
+
+/** Where `quote` is in `text` (case ignored, spaces as they come), or null. */
+export function findQuote(text: string, quote: string): { from: number; to: number } | null {
+  const q = quote.trim();
+  if (!q) return null;
+  const at = text.toLowerCase().indexOf(q.toLowerCase());
+  if (at >= 0) return { from: at, to: at + q.length };
+  // Claude may have joined lines or spaces: the same words with any spacing between them.
+  const words = q.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const m = new RegExp(words.join("\\s+"), "i").exec(text);
+  return m ? { from: m.index, to: m.index + m[0].length } : null;
+}
+
+/** Context of `promptRewrite` and `promptAnalyze`: the draft and the project. */
+export function draftContext(draft: string, brief: string): string {
+  return brief ? `<bozza>\n${draft}\n</bozza>\n\n<progetto>\n${brief}\n</progetto>` : `<bozza>\n${draft}\n</bozza>`;
+}
+
 /** The project as context for Claude (nothing when unknown). */
 export function briefText(b: Brief | null, project?: string): string {
   if (!b) return "";

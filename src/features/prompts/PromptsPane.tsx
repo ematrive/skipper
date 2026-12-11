@@ -5,28 +5,30 @@
  * «Invia» into the project's tmux session, without Enter. Prompts are notes of kind `prompt`
  * written only here (lib/prompts.ts); the context comes from `projects_brief` (git, CLAUDE.md).
  */
-import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { forceLinting, linter, type Diagnostic } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
-import { Check, ClipboardCopy, Loader2, MessageCircleQuestion, MessageSquareText, Plus, RefreshCw, Send, Settings2, Sparkles, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ClipboardCopy, Loader2, MessageCircleQuestion, MessageSquareText, MoreHorizontal, Plus, RefreshCw, SearchCheck, Send, Settings2, Sparkles, Wand2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { aiAsk, aiBlocked, aiConsent, isCancel, useAiVersion, type AiRun } from "../../lib/ai";
+import { aiAsk, aiBlocked, aiConsent, isCancel, stripFence, useAiVersion, type AiRun } from "../../lib/ai";
 import { usePaneSize } from "../../lib/colwidths";
 import { ContextMenu, type MenuItem } from "../../lib/ContextMenu";
-import { confirmDialog } from "../../lib/dialog";
+import { confirmDialog, formDialog } from "../../lib/dialog";
 import { fuzzy } from "../../lib/fuzzy";
 import { markdownEditing } from "../../lib/mdEdit";
 import { emptyNote, noteTitle, type NoteItem } from "../../lib/noteText";
 import { dropNote, noteBase, notesApi, putNote, useNotes } from "../../lib/notes";
 import { notify, notifyError } from "../../lib/notify";
 import { projectTmux, type Project, type Session } from "../../lib/projects";
-import { appendAnswer, appendLine, atQuery, briefText, changedEnough, hintsContext, interviewContext, isClaudePane, parseHints, parseQuestions, textToSend, type Answered, type Brief, type Hint, type Question } from "../../lib/promptAi";
-import { CHECK_IDS, CHECKS, checkPrompt, type CheckId } from "../../lib/promptCheck";
+import { appendAnswer, appendLine, atQuery, briefText, changedEnough, draftContext, findQuote, hintsContext, interviewContext, isClaudePane, parseHints, parseIssues, parseQuestions, textToSend, type Answered, type Brief, type Hint, type Issue, type Question } from "../../lib/promptAi";
+import { CHECK_IDS, CHECKS, checkPrompt, repeatedRules, type CheckId, type RepeatedRule } from "../../lib/promptCheck";
+import { firstPlaceholder, READY_TEMPLATES, withTemplate } from "../../lib/promptTemplates";
 import { setSetting, useSettings } from "../../lib/settings";
 import { useTheme } from "../../lib/theme";
 import { projectsApi } from "../projects/projectsApi";
+import { AnalysisSection, reviewMerge, RulesSection } from "./PromptSide";
 
 const SAVE_DELAY = 600;
 /** Quiet time before Claude's suggestions are asked. */
@@ -36,8 +38,17 @@ const HINTS_MIN_WORDS = 12;
 /** The context of the project is read again after this long. */
 const BRIEF_TTL = 60_000;
 
-/** Files of each project's folder, read once per session of the app (`@`). */
+/** Files and definitions of each project's folder, read once per session of the app (`@`). */
 const filesCache = new Map<string, Promise<string[]>>();
+type Sym = { name: string; kind: string; file: string; line: number };
+const symbolsCache = new Map<string, Promise<Sym[]>>();
+
+/** «Sistema» under way: Claude's rewrite, shown as changes from the draft once complete. */
+interface Review {
+  before: string;
+  proposal: string;
+  streaming: boolean;
+}
 
 const KIND_TONE: Record<Hint["tipo"], string> = {
   domanda: "text-sky-700 dark:text-sky-400",
@@ -83,6 +94,8 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const dirty = useRef(false);
   const viewRef = useRef<EditorView | null>(null);
+  // «Sistema» under way: the editor shows Claude's rewrite as changes; saving and suggestions wait.
+  const [review, setReview] = useState<Review | null>(null);
 
   const flush = useCallback(() => {
     clearTimeout(timer.current);
@@ -145,10 +158,49 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     [flush],
   );
 
-  const create = useCallback(() => {
-    open({ ...emptyNote("prompt"), id: crypto.randomUUID(), project: project.id }, true);
-    setTimeout(() => viewRef.current?.focus(), 30);
-  }, [open, project.id]);
+  /** A new prompt, empty or from a template (the cursor on its first `<...>`). */
+  const create = useCallback(
+    (body = "") => {
+      open({ ...emptyNote("prompt"), id: crypto.randomUUID(), project: project.id, body }, true);
+      const at = firstPlaceholder(body);
+      setTimeout(() => {
+        const v = viewRef.current;
+        if (!v) return;
+        // Only on the template's text: by now the user may already be typing in an empty one.
+        if (body && v.state.doc.toString() === body) v.dispatch({ selection: { anchor: at.from, head: at.to }, scrollIntoView: true });
+        v.focus();
+      }, 60);
+    },
+    [open, project.id],
+  );
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const menuAt = (e: React.MouseEvent, items: MenuItem[]) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setMenu({ x: r.left, y: r.bottom + 4, items });
+  };
+  const own = settings.promptTemplates;
+  const templatesMenu = (e: React.MouseEvent) =>
+    menuAt(e, [
+      { label: "Vuoto", onClick: () => create() },
+      { header: "Modelli" },
+      ...READY_TEMPLATES.map((t) => ({ label: t.name, onClick: () => create(t.body) })),
+      ...(own.length ? [{ header: "I tuoi modelli" }, ...own.map((t) => ({ label: t.name, onClick: () => create(t.body) }))] : []),
+    ]);
+  const saveTemplate = async () => {
+    const d = draftRef.current;
+    if (!d?.body.trim()) return;
+    const v = await formDialog({ title: "Salva come modello", body: "I nuovi prompt potranno partire da questo testo (freccia accanto a «Nuovo prompt»). I punti da completare scrivili tra < e >.", fields: [{ name: "name", label: "Nome", value: d.title || noteTitle(d) }], confirmLabel: "Salva" });
+    if (!v?.name.trim()) return;
+    setSetting("promptTemplates", withTemplate(own, { name: v.name, body: d.body }));
+    notify(`Modello «${v.name.trim()}» salvato`);
+  };
+  const moreMenu = (e: React.MouseEvent) =>
+    menuAt(e, [
+      { label: "Salva come modello…", onClick: () => void saveTemplate(), disabled: !draftRef.current?.body.trim() },
+      ...(own.length ? [{ label: "Elimina un modello", children: own.map((t) => ({ label: t.name, onClick: () => setSetting("promptTemplates", own.filter((x) => x.name !== t.name)) })) }] : []),
+      "sep" as const,
+      { label: "Elimina il prompt…", onClick: () => draftRef.current && void remove(draftRef.current), disabled: fresh },
+    ]);
 
   useEffect(() => {
     window.addEventListener("beforeunload", flush);
@@ -205,8 +257,26 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
   }, [serverId, path]);
   const filesRef = useRef(files);
   filesRef.current = files;
+  const symbolsRef = useRef<Sym[]>([]);
+  useEffect(() => {
+    symbolsRef.current = [];
+    if (!path) return;
+    const key = `${serverId}\n${path}`;
+    let p = symbolsCache.get(key);
+    if (!p) {
+      p = projectsApi.symbols(serverId, path).catch(() => []);
+      symbolsCache.set(key, p);
+    }
+    let live = true;
+    void p.then((v) => live && (symbolsRef.current = v));
+    return () => {
+      live = false;
+    };
+  }, [serverId, path]);
 
   const brief = useRef<{ at: number; b: Brief | null }>({ at: 0, b: null });
+  // The same, for what is shown (the rules already in CLAUDE.md).
+  const [briefNow, setBriefNow] = useState<Brief | null>(null);
   const getBrief = useCallback(async (): Promise<Brief | null> => {
     if (!path) return null;
     if (Date.now() - brief.current.at < BRIEF_TTL) return brief.current.b;
@@ -215,8 +285,12 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     } catch {
       brief.current = { at: Date.now(), b: null };
     }
+    setBriefNow(brief.current.b);
     return brief.current.b;
   }, [serverId, path]);
+  useEffect(() => {
+    void getBrief();
+  }, [getBrief]);
 
   // ---------- the editor ----------
   const [lang, setLang] = useState<Extension>([]);
@@ -229,14 +303,22 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     const fileSource = (ctx: CompletionContext): CompletionResult | null => {
       const line = ctx.state.doc.lineAt(ctx.pos);
       const q = atQuery(line.text.slice(0, ctx.pos - line.from));
-      if (q === null || !filesRef.current.length) return null;
-      const scored: { label: string; s: number }[] = [];
+      if (q === null || (!filesRef.current.length && !symbolsRef.current.length)) return null;
+      const scored: { s: number; c: Completion }[] = [];
       for (const f of filesRef.current) {
         const s = fuzzy(f, q);
-        if (s !== null) scored.push({ label: f, s });
+        if (s !== null) scored.push({ s, c: { label: f, type: "text" } });
       }
+      // A definition: written as `Name` (file:line), the «@» included in what is replaced.
+      if (q)
+        for (const d of symbolsRef.current) {
+          const s = fuzzy(d.name, q);
+          if (s === null) continue;
+          const where = `${d.file}:${d.line}`;
+          scored.push({ s, c: { label: d.name, detail: `${d.kind} · ${where}`, type: "function", apply: (view, _c, from, to) => view.dispatch({ changes: { from: from - 1, to, insert: `\`${d.name}\` (${where})` }, userEvent: "input.complete" }) } });
+        }
       scored.sort((a, b) => b.s - a.s);
-      return { from: ctx.pos - q.length, options: scored.slice(0, 50).map((x) => ({ label: x.label, type: "text" })), filter: false };
+      return { from: ctx.pos - q.length, options: scored.slice(0, 50).map((x) => x.c), filter: false };
     };
     return [
       lang,
@@ -245,6 +327,8 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
       linter((view) => checkPrompt(view.state.doc.toString(), offRef.current).marks.map((m): Diagnostic => ({ from: m.from, to: m.to, severity: "info", message: m.message })), { delay: 400 }),
     ];
   }, [lang]);
+  const reviewBefore = review && !review.streaming ? review.before : null;
+  const reviewExtensions = useMemo(() => (reviewBefore === null ? [] : [lang, EditorView.lineWrapping, reviewMerge(reviewBefore)]), [lang, reviewBefore]);
   const setup = useMemo(() => ({ autocompletion: false, lineNumbers: false, foldGutter: false, highlightActiveLine: false, crosshairCursor: true }), []);
   useEffect(() => {
     if (viewRef.current) forceLinting(viewRef.current);
@@ -293,7 +377,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     },
     [getBrief, project.name],
   );
-  const hintsOn = settings.promptHints && !blocked && settings.aiConsent;
+  const hintsOn = settings.promptHints && !blocked && settings.aiConsent && !review;
   useEffect(() => {
     if (!hintsOn || !draftId) return;
     const t = setTimeout(() => void askHints(), HINTS_DELAY);
@@ -343,6 +427,105 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     setAnswer("");
   };
 
+  // ---------- «Sistema»: Claude rewrites, the changes are reviewed ----------
+  const reviewRun = useRef<AiRun | null>(null);
+  const reviewText = useRef("");
+  useEffect(() => {
+    reviewRun.current?.cancel();
+    setReview(null);
+  }, [draftId]);
+  const rewrite = async () => {
+    if (!(await aiConsent())) return;
+    flush();
+    const before = draftRef.current?.body ?? "";
+    if (!before.trim()) return;
+    // The editor goes away during the review (a new one comes back after it).
+    viewRef.current = null;
+    setReview({ before, proposal: "", streaming: true });
+    try {
+      const b = await getBrief();
+      const run = aiAsk("promptRewrite", draftContext(before, briefText(b, project.name)), { onText: (t) => setReview((r) => r && { ...r, proposal: t }) });
+      reviewRun.current = run;
+      const proposal = stripFence(await run.done);
+      if (!proposal) throw new Error("Claude non ha proposto niente");
+      reviewText.current = proposal;
+      setReview((r) => r && { ...r, proposal, streaming: false });
+    } catch (e) {
+      setReview(null);
+      if (!isCancel(e)) notifyError(e, "Sistema non riuscito");
+    }
+  };
+  const applyReview = () => {
+    if (!review || review.streaming) return;
+    edit({ body: reviewText.current }, true);
+    setReview(null);
+    setTimeout(() => viewRef.current?.focus(), 30);
+  };
+  const dropReview = () => {
+    reviewRun.current?.cancel();
+    setReview(null);
+  };
+
+  // ---------- «Analizza» ----------
+  const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [issuesBusy, setIssuesBusy] = useState(false);
+  const [issuesErr, setIssuesErr] = useState<string | null>(null);
+  const issuesRun = useRef<AiRun | null>(null);
+  useEffect(() => {
+    issuesRun.current?.cancel();
+    setIssues(null);
+  }, [draftId]);
+  const analyze = async () => {
+    if (!(await aiConsent())) return;
+    flush();
+    setIssues([]);
+    setIssuesErr(null);
+    setIssuesBusy(true);
+    try {
+      const b = await getBrief();
+      const run = aiAsk("promptAnalyze", draftContext(draftRef.current?.body ?? "", briefText(b, project.name)));
+      issuesRun.current = run;
+      setIssues(parseIssues(await run.done));
+    } catch (e) {
+      if (isCancel(e)) setIssues(null);
+      else setIssuesErr(errMsg(e));
+    } finally {
+      setIssuesBusy(false);
+    }
+  };
+  const showIssue = (i: Issue) => {
+    const v = viewRef.current;
+    const at = v && findQuote(v.state.doc.toString(), i.citazione);
+    if (!v || !at) return;
+    v.dispatch({ selection: { anchor: at.from, head: at.to }, scrollIntoView: true });
+    v.focus();
+  };
+
+  // ---------- rules repeated across the project's prompts → CLAUDE.md ----------
+  const ignoredRules = settings.promptIgnoredRules[project.id];
+  const rules = useMemo(() => (briefNow ? repeatedRules(prompts.map((n) => n.body), briefNow.claudeMd, ignoredRules ?? []) : []), [prompts, briefNow, ignoredRules]);
+  const [rulesBusy, setRulesBusy] = useState(false);
+  const addRules = async (list: RepeatedRule[]) => {
+    const ok = await confirmDialog({
+      title: list.length > 1 ? `Aggiungere ${list.length} regole a CLAUDE.md?` : "Aggiungere la regola a CLAUDE.md?",
+      body: `${list.map((r) => `• ${r.text}`).join("\n")}\n\nIn fondo a ${path}/CLAUDE.md sul server di sviluppo, sotto «## Regole» (creato se manca). Skipper aggiunge soltanto, non cambia il resto del file. Il commit lo fai tu.`,
+      confirmLabel: "Aggiungi",
+    });
+    if (!ok) return;
+    setRulesBusy(true);
+    try {
+      await projectsApi.appendClaudeMd(serverId, path, list.map((r) => r.text));
+      notify(list.length > 1 ? `${list.length} regole aggiunte a CLAUDE.md` : "Regola aggiunta a CLAUDE.md");
+      brief.current = { at: 0, b: brief.current.b };
+      await getBrief();
+    } catch (e) {
+      notifyError(e, "CLAUDE.md non aggiornato");
+    } finally {
+      setRulesBusy(false);
+    }
+  };
+  const ignoreRule = (r: RepeatedRule) => setSetting("promptIgnoredRules", { ...settings.promptIgnoredRules, [project.id]: [...(ignoredRules ?? []), r.key] });
+
   // ---------- sending ----------
   const withClaude = sessions.filter((s) => s.claude.length > 0);
   const choices = withClaude.length ? withClaude : sessions;
@@ -388,9 +571,14 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     <div className="flex h-full min-h-0">
       <aside className="relative flex shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800" style={{ width: listPane.size }}>
         <div className="flex items-center gap-1 border-b border-zinc-200 p-2 dark:border-zinc-800">
-          <button className="btn btn-primary flex-1 justify-center" onClick={create} title="Un nuovo prompt per questo progetto">
-            <Plus className="size-4" /> Nuovo prompt
-          </button>
+          <div className="flex flex-1">
+            <button className="btn btn-primary flex-1 justify-center rounded-r-none" onClick={() => create()} title="Un nuovo prompt vuoto per questo progetto">
+              <Plus className="size-4" /> Nuovo prompt
+            </button>
+            <button className="btn btn-primary rounded-l-none border-l-sky-700 px-1.5" onClick={templatesMenu} title="Parti da un modello" data-prompt-templates>
+              <ChevronDown className="size-4" />
+            </button>
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1 text-sm">
           {fresh && draft && <Row n={draft} selected onClick={() => {}} />}
@@ -407,10 +595,40 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
           <>
             <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-1.5 dark:border-zinc-800">
               <input className="field min-w-0 flex-1 font-medium" value={draft.title} placeholder="Titolo (se vuoto, la prima riga)" onChange={(e) => edit({ title: e.target.value })} />
-              <button className="btn" onClick={() => void remove(draft)} title="Elimina il prompt" disabled={fresh}>
-                <Trash2 className="size-4" />
+              <button className="btn" onClick={moreMenu} title="Modelli, elimina…" data-prompt-more>
+                <MoreHorizontal className="size-4" />
               </button>
             </div>
+            {review ? (
+              <>
+                <div className="flex items-center gap-2 border-b border-violet-300 bg-violet-50 px-3 py-1.5 text-xs dark:border-violet-900 dark:bg-violet-950/40">
+                  <Wand2 className="size-4 text-violet-600" />
+                  <span className="flex-1">{review.streaming ? "Claude riordina il prompt…" : "La proposta di Claude, con le differenze dal tuo testo: «↶ Tieni il mio» rimette un blocco com'era. Puoi anche modificarla."}</span>
+                  {!review.streaming && (
+                    <button className="btn btn-primary px-2 py-0.5 text-xs" onClick={applyReview}>
+                      <Check className="size-3.5" /> Applica
+                    </button>
+                  )}
+                  <button className="btn px-2 py-0.5 text-xs" onClick={dropReview} title="Lascia il prompt com'era">
+                    Annulla
+                  </button>
+                </div>
+                {review.streaming ? (
+                  <pre className="min-h-0 flex-1 overflow-auto px-4 py-2 font-mono text-[13px] whitespace-pre-wrap text-zinc-500">{review.proposal || "…"}</pre>
+                ) : (
+                  <CodeMirror
+                    key={`review-${draft.id}`}
+                    value={review.proposal}
+                    height="100%"
+                    className="min-h-0 flex-1 overflow-hidden text-[13px]"
+                    theme={resolved}
+                    extensions={reviewExtensions}
+                    onChange={(v) => (reviewText.current = v)}
+                    basicSetup={setup}
+                  />
+                )}
+              </>
+            ) : (
             <CodeMirror
               key={draft.id}
               value={draft.body}
@@ -424,12 +642,13 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
               placeholder="Butta giù le idee, anche a punti. @ per citare un file del progetto."
               onCreateEditor={(v) => (viewRef.current = v)}
             />
+            )}
             <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 px-3 py-1.5 text-xs dark:border-zinc-800">
               <label className="flex items-center gap-1 text-zinc-600 dark:text-zinc-400" title="Aggiunge al testo inviato branch, file modificati e ultimi commit">
                 <input type="checkbox" checked={settings.promptGit} onChange={(e) => setSetting("promptGit", e.target.checked)} /> Includi stato git
               </label>
               <span className="flex-1" />
-              <button className="btn" onClick={() => void copyPrompt()} disabled={!body.trim()}>
+              <button className="btn" onClick={() => void copyPrompt()} disabled={!body.trim() || !!review}>
                 <ClipboardCopy className="size-4" /> Copia
               </button>
               {choices.length > 1 && (
@@ -445,7 +664,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
               <button
                 className="btn btn-primary"
                 onClick={() => void send()}
-                disabled={!body.trim() || !target || sending}
+                disabled={!body.trim() || !target || sending || !!review}
                 title={`Incolla il prompt nel Claude Code della sessione «${target}», senza premere Invio`}
               >
                 {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Invia a Claude Code
@@ -455,9 +674,14 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-zinc-500">
             <MessageSquareText className="size-8 opacity-40" />
-            <button className="btn btn-primary" onClick={create}>
-              <Plus className="size-4" /> Nuovo prompt
-            </button>
+            <div className="flex gap-1">
+              <button className="btn btn-primary" onClick={() => create()}>
+                <Plus className="size-4" /> Nuovo prompt
+              </button>
+              <button className="btn" onClick={templatesMenu}>
+                Da un modello <ChevronDown className="size-4" />
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -469,9 +693,17 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
           {/* The Intervista */}
           <section className="border-b border-zinc-200 p-3 dark:border-zinc-800">
             {!iv ? (
-              <button className="btn w-full justify-center" onClick={() => void interview()} disabled={!!blocked || !body.trim()} title={blocked ?? "Claude ti fa poche domande sulle lacune del prompt; le risposte finiscono nel prompt, sotto «Chiarimenti»"}>
-                <MessageCircleQuestion className="size-4 text-violet-600" /> Intervista
-              </button>
+              <div className="grid grid-cols-3 gap-1">
+                <button className="btn flex-col justify-center gap-0.5 px-1 py-1 text-xs" onClick={() => void interview()} disabled={!!blocked || !body.trim() || !!review} title={blocked ?? "Claude ti fa poche domande sulle lacune del prompt; le risposte finiscono nel prompt, sotto «Chiarimenti»"}>
+                  <MessageCircleQuestion className="size-4 text-violet-600" /> Intervista
+                </button>
+                <button className="btn flex-col justify-center gap-0.5 px-1 py-1 text-xs" onClick={() => void rewrite()} disabled={!!blocked || !body.trim() || !!review} title={blocked ?? "Claude riordina la bozza in un prompt strutturato, con le tue parole; vedi le differenze e scegli cosa tenere"}>
+                  <Wand2 className="size-4 text-violet-600" /> Sistema
+                </button>
+                <button className="btn flex-col justify-center gap-0.5 px-1 py-1 text-xs" onClick={() => void analyze()} disabled={!!blocked || !body.trim() || !!review || issuesBusy} title={blocked ?? "Claude elenca ambiguità, informazioni mancanti e rischi, dal più grave"}>
+                  <SearchCheck className="size-4 text-violet-600" /> Analizza
+                </button>
+              </div>
             ) : (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
@@ -545,6 +777,24 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
             )}
           </section>
 
+          {issues !== null && (
+            <AnalysisSection
+              issues={issues}
+              busy={issuesBusy}
+              error={issuesErr}
+              onShow={showIssue}
+              onAdd={(i) => {
+                if (i.proposta) setBody(appendLine(draftRef.current?.body ?? "", i.proposta));
+                setIssues((v) => v && v.filter((x) => x !== i));
+              }}
+              onDrop={(i) => setIssues((v) => v && v.filter((x) => x !== i))}
+              onClose={() => {
+                issuesRun.current?.cancel();
+                setIssues(null);
+              }}
+            />
+          )}
+          {rules.length > 0 && path && <RulesSection rules={rules} busy={rulesBusy} onAdd={(r) => void addRules(r)} onIgnore={ignoreRule} />}
           {/* Local checks */}
           <section className="border-b border-zinc-200 p-3 dark:border-zinc-800">
             <div className="mb-1 flex items-center gap-2">
@@ -630,6 +880,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
         </aside>
       )}
       {checksMenu && <ContextMenu {...checksMenu} onClose={() => setChecksMenu(null)} />}
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </div>
   );
 }

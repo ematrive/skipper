@@ -123,3 +123,54 @@ export function checkPrompt(text: string, off: readonly CheckId[] = []): { missi
   marks.sort((a, b) => a.from - b.from);
   return { missing, marks };
 }
+
+// ---------- rules repeated across prompts (they belong in CLAUDE.md) ----------
+
+/** A line said in several prompts of a project. */
+export interface RepeatedRule {
+  /** The line as written the last time (list mark removed). */
+  text: string;
+  /** Normalized, the key for «Ignora». */
+  key: string;
+  /** How many prompts say it. */
+  count: number;
+}
+
+/** A line in its comparable form: lower case, no list or task mark, no final dot, spaces collapsed. */
+export function normRule(line: string): string {
+  return line
+    .replace(/^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.;:,!]+$/, "")
+    .toLowerCase();
+}
+
+/** Minimum prompts a line must be in. */
+const RULE_PROMPTS = 3;
+const RULE_WORDS = 4;
+
+/**
+ * Lines (outside code blocks and headings) found in at least 3 of `bodies`, with at least 4 words,
+ * not already in `claudeMd` and not ignored: the most repeated first.
+ */
+export function repeatedRules(bodies: string[], claudeMd: string, ignored: readonly string[] = []): RepeatedRule[] {
+  const md = claudeMd.split("\n").map(normRule).join("\n");
+  const seen = new Map<string, { text: string; count: number }>();
+  for (const body of bodies) {
+    const here = new Set<string>();
+    for (const raw of withoutCode(body).split("\n")) {
+      if (/^\s*#/.test(raw)) continue;
+      const key = normRule(raw);
+      if (key.split(" ").filter(Boolean).length < RULE_WORDS || here.has(key)) continue;
+      here.add(key);
+      const text = raw.replace(/^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").trim();
+      const cur = seen.get(key);
+      seen.set(key, { text, count: (cur?.count ?? 0) + 1 });
+    }
+  }
+  return [...seen.entries()]
+    .filter(([key, v]) => v.count >= RULE_PROMPTS && !ignored.includes(key) && !md.includes(key))
+    .map(([key, v]) => ({ key, text: v.text, count: v.count }))
+    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
+}

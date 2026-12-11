@@ -26,6 +26,8 @@ export type AiTask =
   | "newsRank"
   | "promptHints"
   | "promptInterview"
+  | "promptRewrite"
+  | "promptAnalyze"
   | "ask";
 
 type AiEvent = { event: "delta"; text: string } | { event: "done"; text: string; costUsd: number | null; ms: number } | { event: "failed"; message: string };

@@ -93,9 +93,16 @@ Le linguette restano aperte, con terminali, file e server, anche se passi a un'a
 
 **Prompt**, accanto a **Terminale tmux** e **File** nella linguetta del progetto, serve a scrivere i prompt per il Claude Code del progetto senza dimenticare niente. Butti giù le idee come vengono, anche a punti; Skipper ti dice cosa manca, Claude ti fa le domande giuste e alla fine il prompt va nel terminale del progetto.
 
-A sinistra ci sono i prompt del progetto, dal più recente, e **Nuovo prompt**. Al centro il testo, in Markdown, con il titolo sopra (se lo lasci vuoto vale la prima riga). Ogni modifica si salva da sola, come nelle [Note](0937-note.md). A destra c'è la colonna dei suggerimenti. Elenco e colonna si allargano trascinandone il bordo.
+A sinistra ci sono i prompt del progetto, dal più recente, e **Nuovo prompt**. Al centro il testo, in Markdown, con il titolo sopra (se lo lasci vuoto vale la prima riga). Ogni modifica si salva da sola, come nelle [Note](0937-note.md). A destra c'è la colonna dei suggerimenti. Elenco e colonna si allargano trascinandone il bordo. Il pulsante **…** accanto al titolo salva il prompt come modello o lo elimina.
 
-Scrivendo **@** compaiono i file del repository del progetto: scegline uno per citarlo con il suo percorso, così Claude Code non deve cercarlo.
+Scrivendo **@** compaiono i file del repository del progetto e le sue definizioni: funzioni, classi, interfacce, tipi, trait, struct ed enum in PHP, TypeScript, JavaScript, Vue, Rust, Python e Go (fuori da `vendor`, `node_modules` e `dist`). Un file si cita con il suo percorso; una definizione con il nome, il file e la riga, per esempio `` `ClientList` (src/ClientList.tsx:5) ``. Così Claude Code non deve cercarli. File e definizioni si leggono la prima volta che apri i prompt del progetto.
+
+### Modelli
+
+La freccia accanto a **Nuovo prompt** fa partire il prompt da un modello, con le sezioni che servono e i punti da completare tra `<…>`: il cursore è già sul primo.
+
+- **Già pronti**: **Bug** (atteso e osservato, come riprodurre, dove, verifica), **Nuova funzione**, **Modifica o refactoring**, **Indagine**.
+- **I tuoi**: **… → Salva come modello…** salva il prompt aperto con un nome; un modello con lo stesso nome viene sostituito. **… → Elimina un modello** lo toglie. I tuoi modelli valgono per tutti i progetti e finiscono nel backup delle impostazioni.
 
 ### Controlli
 
@@ -127,6 +134,31 @@ Le domande arrivano una alla volta. Rispondi scegliendo una delle opzioni propos
 
 L'Intervista usa il modello scelto in **Impostazioni → Assistente**.
 
+### Sistema
+
+**Sistema** trasforma la bozza, il flusso di idee o l'elenco di punti, in un prompt ordinato. In apertura l'obiettivo, poi solo le sezioni che servono: Contesto, Requisiti, Vincoli, Fuori ambito, Verifica, Domande aperte. Claude tiene le tue parole e i riferimenti con `@`, non inventa requisiti, e quello che manca lo mette in **Domande aperte** invece di indovinarlo.
+
+La proposta compare mentre Claude la scrive; poi l'editor mostra le differenze dal tuo testo: in rosso quello che toglie, in verde quello che aggiunge. **↶ Tieni il mio** su un blocco lo rimette com'era, e puoi anche correggere la proposta a mano. **Applica** la fa diventare il prompt, **Annulla** lascia il prompt com'era. Il testo di prima resta comunque nelle Versioni.
+
+Durante la revisione i suggerimenti, l'Intervista e l'invio aspettano.
+
+### Analizza
+
+**Analizza** chiede a Claude una revisione del prompt: al massimo otto problemi (ambiguità, informazioni che mancano, rischi, richieste in contraddizione), dal più grave, con il colore della gravità.
+
+- Un clic su un problema seleziona nel testo il punto a cui si riferisce.
+- **Aggiungi**, quando Claude propone una riga, la mette in fondo al prompt; le parti tra `<…>` sono da completare.
+- La ✕ scarta il problema; quella in alto chiude l'analisi.
+
+Sistema e Analizza usano il modello scelto in **Impostazioni → Assistente**.
+
+### Regole ripetute
+
+Se scrivi la stessa indicazione in tre o più prompt dello stesso progetto, per esempio «compila sempre con il limite di memoria», compare la sezione **Regole ripetute**: quella regola sta meglio nel `CLAUDE.md` del progetto, che Claude Code legge sempre. Contano le righe di almeno quattro parole, fuori da titoli e blocchi di codice, senza badare a maiuscole, segni d'elenco e punto finale. Una regola che c'è già nel `CLAUDE.md` non compare.
+
+- **Aggiungi a CLAUDE.md**, o **Tutte in CLAUDE.md**, mostra le righe e il file e, dopo la conferma, le aggiunge in fondo al `CLAUDE.md` della cartella sul server di sviluppo, sotto un titolo **## Regole** (creato se manca; il file si crea se non c'è). Skipper aggiunge soltanto: il resto del file non viene toccato. Il **commit lo fai tu**.
+- **Ignora** non la propone più per quel progetto.
+
 ### Inviare il prompt
 
 **Invia a Claude Code** incolla il prompt nella sessione tmux del progetto e ti porta al terminale. **Invio non viene premuto**: rileggi il prompt in Claude Code e lo mandi tu. Se il progetto ha più sessioni, accanto al pulsante scegli quella giusta; vengono prima quelle con Claude Code.
@@ -143,7 +175,7 @@ Un prompt che comincia con `!` o `/` viene incollato con uno spazio davanti, cos
 
 ### Cosa viene mandato a Claude
 
-Ai suggerimenti e all'Intervista vanno il testo del prompt, il nome del progetto, branch, file modificati, ultimi commit e il `CLAUDE.md` del progetto (fino a 20 KB), letti dal server di sviluppo. Valgono la [mascheratura dei dati personali](104-assistente.md#cosa-viene-mandato) e le altre regole dell'Assistente.
+A suggerimenti, Intervista, Sistema e Analizza vanno il testo del prompt, il nome del progetto, branch, file modificati, ultimi commit e il `CLAUDE.md` del progetto (fino a 20 KB), letti dal server di sviluppo. Valgono la [mascheratura dei dati personali](104-assistente.md#cosa-viene-mandato) e le altre regole dell'Assistente, con un'eccezione: **Sistema** manda il testo senza mascherarlo, perché la proposta prende il posto del prompt e i segnaposto della mascheratura ci finirebbero dentro (come per la correzione di una query). Le Regole ripetute e i modelli non usano Claude.
 
 ### I prompt in Note
 

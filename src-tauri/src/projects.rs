@@ -507,6 +507,105 @@ pub async fn projects_active_pane(state: State<'_, AppState>, server_id: String,
     Ok(parse_pane(&dev_run(&state, &server_id, &pane_script(&session)).await?))
 }
 
+/// Definitions listed for `@` in «Prompt» at most.
+const MAX_SYMBOLS: usize = 30_000;
+
+/// A function, class or type defined in the project (for `@` in «Prompt»).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Symbol {
+    pub name: String,
+    /// function, class, interface, trait, struct, enum, type.
+    pub kind: String,
+    pub file: String,
+    pub line: u32,
+}
+
+/// The lines of the project's tracked files that define something (POSIX ERE for `git grep -E`).
+pub fn symbols_script(path: &str) -> String {
+    let re = "(^|[^A-Za-z0-9_])(function|class|interface|trait|struct|enum|def|fn|type)[[:space:]]+[A-Za-z_]|(const|let)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*(async[[:space:]]*)?(\\(|function)";
+    format!(
+        "cd {} 2>/dev/null && git grep -nIE '{re}' -- '*.php' '*.ts' '*.tsx' '*.js' '*.jsx' '*.vue' '*.rs' '*.py' '*.go' ':!vendor' ':!node_modules' ':!*.min.js' ':!dist' 2>/dev/null | head -60000",
+        quote_path(path)
+    )
+}
+
+static DEF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"\b(function|class|interface|trait|struct|enum|def|fn|type)\s+([A-Za-z_][A-Za-z0-9_]*)").unwrap());
+static ARROW: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"\b(?:const|let)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?(?:\(|function)").unwrap());
+
+/// `file:line:text` lines of `git grep -n` → the definitions, once per name and file.
+pub fn parse_symbols(out: &str) -> Vec<Symbol> {
+    let mut seen = std::collections::HashSet::new();
+    let mut list = vec![];
+    for l in out.lines() {
+        let Some((file, rest)) = l.split_once(':') else { continue };
+        let Some((line, text)) = rest.split_once(':') else { continue };
+        let Ok(line) = line.parse::<u32>() else { continue };
+        let t = text.trim_start();
+        // Comments, and imports (`import { type X }`, `use a::{fn}`) that only name what is elsewhere.
+        if t.starts_with("//") || t.starts_with('*') || t.starts_with("/*") || t.starts_with('#') || ["import ", "use ", "pub use ", "from ", "export {", "export type {", "export * "].iter().any(|p| t.starts_with(p)) {
+            continue;
+        }
+        let (name, kind) = if let Some(c) = ARROW.captures(t) {
+            (c[1].to_string(), "function".to_string())
+        } else if let Some(c) = DEF.captures(t) {
+            let k = match &c[1] {
+                "def" | "fn" => "function",
+                k => k,
+            };
+            (c[2].to_string(), k.to_string())
+        } else {
+            continue;
+        };
+        if seen.insert((name.clone(), file.to_string())) {
+            list.push(Symbol { name, kind, file: file.to_string(), line });
+            if list.len() >= MAX_SYMBOLS {
+                break;
+            }
+        }
+    }
+    list
+}
+
+/// Functions, classes and types defined in the project in `path`, for `@` in «Prompt».
+#[tauri::command]
+pub async fn projects_symbols(state: State<'_, AppState>, server_id: String, path: String) -> CmdResult<Vec<Symbol>> {
+    Ok(parse_symbols(&dev_run(&state, &server_id, &symbols_script(&path)).await?))
+}
+
+/// Appends `rules` as points to the project's CLAUDE.md (created if missing), under a «## Regole»
+/// title added when the file has none. Only appends: nothing there can be lost. Prints `@@OK`.
+pub fn append_rules_script(path: &str, rules: &[String]) -> Result<String> {
+    let rules: Vec<&str> = rules.iter().map(|r| r.trim()).filter(|r| !r.is_empty()).collect();
+    if rules.is_empty() {
+        bail!("nessuna regola da aggiungere");
+    }
+    if rules.iter().any(|r| r.chars().any(|c| c.is_control())) || rules.iter().map(|r| r.len()).sum::<usize>() > 10_000 {
+        bail!("regole non valide");
+    }
+    use base64::Engine;
+    let text: String = rules.iter().map(|r| format!("- {r}\n")).collect();
+    let b64 = base64::engine::general_purpose::STANDARD.encode(text);
+    Ok(format!(
+        "cd {} || exit 3\n\
+         f=CLAUDE.md\n\
+         if [ -s \"$f\" ] && [ -n \"$(tail -c1 \"$f\")\" ]; then echo >> \"$f\" || exit 4; fi\n\
+         if ! grep -q '^## Regole' \"$f\" 2>/dev/null; then if [ -s \"$f\" ]; then printf '\\n## Regole\\n\\n' >> \"$f\"; else printf '## Regole\\n\\n' >> \"$f\"; fi || exit 4; fi\n\
+         printf %s '{b64}' | base64 -d >> \"$f\" || exit 4\n\
+         echo @@OK\n",
+        quote_path(path)
+    ))
+}
+
+/// Adds rules repeated in the project's prompts to its CLAUDE.md, on the development server.
+#[tauri::command]
+pub async fn projects_append_claude_md(state: State<'_, AppState>, server_id: String, path: String, rules: Vec<String>) -> CmdResult<()> {
+    let out = dev_run(&state, &server_id, &append_rules_script(&path, &rules)?).await?;
+    if !out.contains("@@OK") {
+        return Err(crate::error::AppError::other(format!("CLAUDE.md non aggiornato: {}", out.trim())));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -544,6 +643,32 @@ mod tests {
         assert_eq!(parse_pane("zsh\t1"), Some(ActivePane { command: "zsh".into(), in_mode: true, shell_mode: false }));
         assert_eq!(parse_pane(""), None);
         assert_eq!(parse_pane("@@SCREEN\n"), None, "no such session");
+    }
+
+    #[test]
+    fn symbols_and_rules() {
+        let s = symbols_script("~/projects/a b");
+        assert!(s.starts_with("cd \"$HOME\"/'projects/a b' 2>/dev/null && git grep -nIE '") && s.contains("':!vendor'"));
+        let out = "app/Models/Client.php:12:class Client extends Model\n\
+                   app/Models/Client.php:30:    public function scopeArchived($q)\n\
+                   src/ClientList.tsx:5:export function ClientList() {\n\
+                   src/ClientList.tsx:9:  const loadClients = async () => {\n\
+                   src/types.ts:3:export interface ClientRow {\n\
+                   src/lib.rs:7:pub fn parse_status(out: &str) -> DevStatus {\n\
+                   src/lib.rs:8:// fn commented() {}\n\
+                   src/a.ts:1:import { linter, type Diagnostic } from \"x\";\n\
+                   tools/x.py:1:def main():\n\
+                   src/ClientList.tsx:40:export function ClientList() {\n\
+                   broken line\n";
+        let v = parse_symbols(out);
+        let names: Vec<(&str, &str, u32)> = v.iter().map(|x| (x.name.as_str(), x.kind.as_str(), x.line)).collect();
+        assert_eq!(names, vec![("Client", "class", 12), ("scopeArchived", "function", 30), ("ClientList", "function", 5), ("loadClients", "function", 9), ("ClientRow", "interface", 3), ("parse_status", "function", 7), ("main", "function", 1)]);
+        let a = append_rules_script("~/p", &["usa pnpm, non npm".into(), " ".into()]).unwrap();
+        assert!(a.starts_with("cd \"$HOME\"/'p' || exit 3\n") && a.ends_with("echo @@OK\n"));
+        use base64::Engine;
+        assert!(a.contains(&base64::engine::general_purpose::STANDARD.encode("- usa pnpm, non npm\n")));
+        assert!(append_rules_script("~/p", &[" ".into()]).is_err());
+        assert!(append_rules_script("~/p", &["a\nrm -rf".into()]).is_err());
     }
 
     #[test]

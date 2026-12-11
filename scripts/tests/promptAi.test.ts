@@ -1,6 +1,7 @@
 // Tests of «Prompt» and Claude: node --experimental-strip-types scripts/tests/promptAi.test.ts
 import assert from "node:assert/strict";
-import { appendAnswer, appendLine, atQuery, briefText, changedEnough, hintsContext, interviewContext, isClaudePane, parseHints, parseQuestions, textToSend } from "../../src/lib/promptAi.ts";
+import { appendAnswer, appendLine, atQuery, briefText, changedEnough, draftContext, findQuote, hintsContext, interviewContext, isClaudePane, parseHints, parseIssues, parseQuestions, textToSend } from "../../src/lib/promptAi.ts";
+import { firstPlaceholder, READY_TEMPLATES, withTemplate } from "../../src/lib/promptTemplates.ts";
 
 // Answers: the JSON, also fenced or with words around it; at most 4 hints and 5 questions.
 assert.deepEqual(parseHints('{"suggerimenti":[{"tipo":"domanda","testo":"Vale anche per gli archiviati?","aggiunta":"Il filtro vale per <...>"},{"tipo":"boh","testo":" Manca la verifica "},{"testo":""}]}'), [
@@ -48,3 +49,26 @@ assert.equal(atQuery("vedi @src/fe"), "src/fe");
 assert.equal(atQuery("@"), "");
 assert.equal(atQuery("mail a me@acme"), null);
 assert.equal(atQuery("vedi @src x"), null);
+
+// Analizza: the most serious first, at most 8.
+assert.deepEqual(
+  parseIssues('{"problemi":[{"gravita":"bassa","problema":"b","citazione":""},{"gravita":"alta","problema":"a","citazione":"x","proposta":"p"},{"gravita":"?","problema":"m"},{"problema":""}]}'),
+  [{ gravita: "alta", problema: "a", citazione: "x", proposta: "p" }, { gravita: "media", problema: "m", citazione: "" }, { gravita: "bassa", problema: "b", citazione: "" }],
+);
+assert.equal(parseIssues(JSON.stringify({ problemi: Array.from({ length: 12 }, (_, i) => ({ problema: `p${i}` })) })).length, 8);
+assert.throws(() => parseIssues('{"domande":[]}'));
+assert.deepEqual(findQuote("Aggiungi il Filtro clienti", "il filtro"), { from: 9, to: 18 });
+assert.deepEqual(findQuote("riga uno\n  riga due", "uno riga"), { from: 5, to: 15 }, "spacing joined by Claude");
+assert.equal(findQuote("testo", "altro (x)"), null);
+assert.equal(findQuote("testo", ""), null);
+assert.equal(draftContext("b", ""), "<bozza>\nb\n</bozza>");
+assert.match(draftContext("b", "P"), /<progetto>\nP\n<\/progetto>$/);
+
+// Templates: the cursor on the first placeholder; own templates by name.
+assert.ok(READY_TEMPLATES.length >= 4 && READY_TEMPLATES.every((t) => t.body.includes("<")));
+assert.deepEqual(firstPlaceholder("Correggi <cosa>."), { from: 9, to: 15 });
+assert.deepEqual(firstPlaceholder("niente"), { from: 6, to: 6 });
+const own = withTemplate([{ name: "Zeta", body: "z" }], { name: " Alfa ", body: "a" });
+assert.deepEqual(own.map((t) => t.name), ["Alfa", "Zeta"]);
+assert.deepEqual(withTemplate(own, { name: "alfa", body: "nuovo" }).map((t) => t.body), ["nuovo", "z"], "same name replaced");
+assert.equal(withTemplate(own, { name: "", body: "x" }), own);
