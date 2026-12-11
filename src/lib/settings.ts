@@ -77,6 +77,12 @@ export interface Settings {
   sidebarLayout: SidebarLayout | null;
   /** The list of servers in the sidebar: order, hidden workspaces, rows, filter (see lib/serverList); null = default. */
   sidebarServers: Partial<ServerListPrefs> | null;
+  /** «Multitasking»: the page of the projects being developed, in the sidebar (personal, off by default). */
+  projectsView: boolean;
+  /** The server where the projects are developed; "" = none chosen. */
+  projectsDevServer: string;
+  /** Opening a project types `claude` in its terminal, when Claude Code is not already there. */
+  projectsClaude: boolean;
   // Assistente (Claude Code of this Mac)
   /** Buttons of the Assistente in Git, SQL, terminal, logs and the palette. */
   aiEnabled: boolean;
@@ -141,6 +147,9 @@ export const DEFAULTS: Settings = {
   pinned: [],
   sidebarLayout: null,
   sidebarServers: null,
+  projectsView: false,
+  projectsDevServer: "",
+  projectsClaude: true,
   aiEnabled: true,
   aiModel: "sonnet",
   aiMask: true,
@@ -154,6 +163,10 @@ const listeners = new Set<() => void>();
 function read(): Settings {
   try {
     const v = migrateStartup(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>);
+    // «Clienti» became «Progetti»: the page stays on, on the same development server.
+    const old = v as { clientsView?: boolean; clientsDevServer?: string };
+    if (v.projectsView === undefined && old.clientsView !== undefined) v.projectsView = old.clientsView;
+    if (v.projectsDevServer === undefined && old.clientsDevServer !== undefined) v.projectsDevServer = old.clientsDevServer;
     return { ...DEFAULTS, ...v };
   } catch {
     return { ...DEFAULTS };

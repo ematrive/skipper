@@ -22,6 +22,7 @@ pub const CHAPTERS: &[(&str, &str)] = &[
     ("0936-password.md", include_str!("../../../docs/manuale/0936-password.md")),
     ("0937-note.md", include_str!("../../../docs/manuale/0937-note.md")),
     ("09375-notizie.md", include_str!("../../../docs/manuale/09375-notizie.md")),
+    ("09376-multitasking.md", include_str!("../../../docs/manuale/09376-multitasking.md")),
     ("0938-servizi-mcp.md", include_str!("../../../docs/manuale/0938-servizi-mcp.md")),
     ("0939-ore-lavorate.md", include_str!("../../../docs/manuale/0939-ore-lavorate.md")),
     ("094-api.md", include_str!("../../../docs/manuale/094-api.md")),

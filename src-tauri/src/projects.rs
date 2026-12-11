@@ -1,0 +1,457 @@
+//! «Multitasking» (personal option, Impostazioni → Multitasking, off by default; «Progetti» while
+//! it was being developed): the projects being developed, a customer's or not (a library, such as the Sinlog core). A project joins its folder on the
+//! development server (where the user works in tmux with Claude Code) with its own
+//! servers. The list is personal: a setting of this Mac (`projects`; `clients`, its name before
+//! «Clienti» became «Progetti», is still read), never shared with the team.
+//!
+//! `projects_status` reads in one SSH command what is open on the development server: tmux
+//! sessions and panes, Claude Code processes (with their folder, tmux session and last activity)
+//! and the Git state of the projects' folders. Nothing is changed there: ending a tmux session goes
+//! through `tmux_kill`, ending a Claude Code that is in no tmux session through `projects_claude_stop`.
+use std::collections::HashMap;
+
+use anyhow::{bail, Result};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::error::CmdResult;
+use crate::manager::AppState;
+use crate::term::shell_quote;
+
+const SETTING: &str = "projects";
+/// The setting before the rename to «Progetti»: read while `projects` is missing.
+const OLD_SETTING: &str = "clients";
+/// Folders whose Git state is read in one call.
+const MAX_PATHS: usize = 40;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    /// What it is, shown as a label: «cliente», «libreria» (the core too), «interno» ("" = not said).
+    #[serde(default)]
+    pub kind: String,
+    /// The project's folder on the development server (e.g. ~/projects/sinlog-v4/sinlog-acme).
+    #[serde(default)]
+    pub dev_path: String,
+    /// The project's servers (ids), in the order shown.
+    #[serde(default)]
+    pub servers: Vec<String>,
+    /// Marked as being worked on: first among the projects.
+    #[serde(default)]
+    pub active: bool,
+    /// Unix seconds: when the work was last opened.
+    #[serde(default)]
+    pub opened_at: i64,
+    #[serde(default)]
+    pub notes: String,
+}
+
+async fn load(state: &AppState) -> Vec<Project> {
+    let mut all = match state.store.get_setting::<Vec<Project>>(SETTING).await.ok().flatten() {
+        Some(v) => v,
+        None => state.store.get_setting::<Vec<Project>>(OLD_SETTING).await.ok().flatten().unwrap_or_default(),
+    };
+    for c in &mut all {
+        c.kind = kind_of(&c.kind);
+    }
+    all
+}
+
+/// The kind as saved: «core» was a kind of its own, now the core is a library like the others.
+fn kind_of(kind: &str) -> String {
+    match kind.trim().to_lowercase().as_str() {
+        "core" => "libreria".into(),
+        k => k.to_string(),
+    }
+}
+
+/// Checks and tidies a project before saving it among `all` (id for a new one, trimmed fields,
+/// name not repeated, servers not repeated).
+pub fn tidy(mut c: Project, all: &[Project]) -> Result<Project> {
+    c.name = c.name.trim().to_string();
+    c.kind = kind_of(&c.kind);
+    c.dev_path = c.dev_path.trim().trim_end_matches('/').to_string();
+    c.notes = c.notes.trim().to_string();
+    if c.name.is_empty() {
+        bail!("il nome del progetto è obbligatorio");
+    }
+    if c.id.is_empty() {
+        c.id = uuid::Uuid::new_v4().to_string();
+    }
+    if let Some(o) = all.iter().find(|o| o.id != c.id && o.name.eq_ignore_ascii_case(&c.name)) {
+        bail!("c'è già un progetto «{}»", o.name);
+    }
+    if c.dev_path.chars().any(|ch| ch == '\n' || ch == '\0') {
+        bail!("cartella non valida");
+    }
+    let mut seen = std::collections::HashSet::new();
+    c.servers.retain(|s| !s.is_empty() && seen.insert(s.clone()));
+    Ok(c)
+}
+
+#[tauri::command]
+pub async fn projects_list(state: State<'_, AppState>) -> CmdResult<Vec<Project>> {
+    Ok(load(&state).await)
+}
+
+/// Saves a project (new or changed); returns it as saved.
+#[tauri::command]
+pub async fn projects_save(state: State<'_, AppState>, project: Project) -> CmdResult<Project> {
+    let mut all = load(&state).await;
+    let c = tidy(project, &all)?;
+    match all.iter_mut().find(|o| o.id == c.id) {
+        Some(o) => *o = c.clone(),
+        None => all.push(c.clone()),
+    }
+    all.sort_by_key(|c| c.name.to_lowercase());
+    state.store.set_setting(SETTING, Some(&all)).await?;
+    Ok(c)
+}
+
+#[tauri::command]
+pub async fn projects_delete(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let mut all = load(&state).await;
+    all.retain(|c| c.id != id);
+    state.store.set_setting(SETTING, Some(&all)).await?;
+    Ok(())
+}
+
+/// A tmux pane of the development server.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Pane {
+    pub session: String,
+    /// Clients attached to the session (a terminal showing it, here or elsewhere).
+    pub attached: u32,
+    /// Unix seconds of the session's last activity.
+    pub activity: i64,
+    pub pid: u32,
+    pub path: String,
+    pub command: String,
+}
+
+/// A Claude Code running on the development server.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeProc {
+    pub pid: u32,
+    /// Seconds since it started.
+    pub elapsed: u64,
+    pub cwd: String,
+    /// The tmux session it runs in (None: outside tmux, e.g. a plain SSH terminal).
+    pub session: Option<String>,
+    /// Unix seconds of the last write to its conversation (~/.claude/projects/…/*.jsonl).
+    pub last_activity: Option<i64>,
+    /// CPU ticks it used during the reading (about three seconds). At work it keeps using some even
+    /// when a long command leaves the conversation unwritten for minutes; waiting, none.
+    pub cpu: Option<u32>,
+    /// A background session of Claude Code (run by its daemon, `claude daemon run`): in no
+    /// terminal. The daemon itself and its helpers (`bg-pty-host`, `bg-spare`) are not listed.
+    pub background: bool,
+    /// The short id Claude Code gives a background session (`claude stop <id>`, `claude attach <id>`).
+    pub job: Option<String>,
+    /// The name Claude Code gave the session (read from `~/.claude/sessions/<pid>.json`, if there).
+    pub name: Option<String>,
+}
+
+/// Git state of a project's folder.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoState {
+    /// The folder as asked (`devPath`).
+    pub path: String,
+    /// The same, absolute (to match panes and Claude Code).
+    pub abs: String,
+    pub exists: bool,
+    pub branch: Option<String>,
+    /// Lines of `git status --porcelain` (changed, new, deleted files).
+    pub changes: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DevStatus {
+    pub now: i64,
+    pub tmux: bool,
+    pub panes: Vec<Pane>,
+    pub claude: Vec<ClaudeProc>,
+    pub repos: Vec<RepoState>,
+}
+
+/// `~/x` → `"$HOME"/'x'` (expanded by the remote shell), anything else quoted.
+fn quote_path(p: &str) -> String {
+    match p.strip_prefix("~/") {
+        Some(rest) => format!("\"$HOME\"/{}", shell_quote(rest)),
+        None if p == "~" => "\"$HOME\"".into(),
+        None => shell_quote(p),
+    }
+}
+
+/// The one command run on the development server. Sections start with `@@NAME`; fields are
+/// separated by tabs.
+pub fn status_script(paths: &[String]) -> String {
+    let mut s = String::from(
+        "echo @@NOW; date +%s\n\
+         echo @@TMUX; command -v tmux >/dev/null 2>&1 && echo yes || echo no\n\
+         tmux list-panes -a -F '#{session_name}\t#{session_attached}\t#{session_activity}\t#{pane_pid}\t#{pane_current_path}\t#{pane_current_command}' 2>/dev/null\n\
+         echo @@PS; ps -eo pid=,ppid= 2>/dev/null\n\
+         echo @@CLAUDE\n\
+         C=$(ps -eo pid=,comm=,args= 2>/dev/null | awk '($2==\"claude\" || $3 ~ /\\/claude\\/versions\\// || $0 ~ /@anthropic-ai\\/[c]laude-code/) && $0 !~ / (daemon run|bg-pty-host|bg-spare) / {print $1}')\n\
+         for p in $C; do\n\
+         c=$(readlink /proc/$p/cwd 2>/dev/null); e=$(printf %s \"$c\" | sed 's#[^A-Za-z0-9]#-#g');\n\
+         t=$(ls -t \"$HOME/.claude/projects/$e\"/*.jsonl 2>/dev/null | head -1); m=; [ -n \"$t\" ] && m=$(stat -c %Y \"$t\" 2>/dev/null);\n\
+         b=0; ps -o args= -p \"$(ps -o ppid= -p $p 2>/dev/null | tr -d ' ')\" 2>/dev/null | grep -q bg-pty-host && b=1;\n\
+         f=\"$HOME/.claude/sessions/$p.json\"; j=; n=; [ -f \"$f\" ] && { j=$(sed -n 's/.*\"jobId\":\"\\([^\"]*\\)\".*/\\1/p' \"$f\" | head -1); n=$(sed -n 's/.*\"name\":\"\\([^\"]*\\)\".*/\\1/p' \"$f\" | head -1 | tr -d '\\t'); };\n\
+         printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$p\" \"$(ps -o etimes= -p $p 2>/dev/null | tr -d ' ')\" \"$c\" \"$m\" \"$b\" \"$j\" \"$n\"; done\n\
+         echo @@CPU1; for p in $C; do echo \"$p $(cut -d')' -f2- /proc/$p/stat 2>/dev/null | awk '{print $12+$13}')\"; done\n\
+         echo @@REPO\n",
+    );
+    for (i, p) in paths.iter().enumerate() {
+        s.push_str(&format!(
+            "d={}; if [ -d \"$d\" ]; then a=$(cd \"$d\" && pwd -P); b=$(git -C \"$d\" rev-parse --abbrev-ref HEAD 2>/dev/null); n=$(git -C \"$d\" status --porcelain 2>/dev/null | wc -l); printf '%s\\t1\\t%s\\t%s\\t%s\\n' {i} \"$a\" \"$b\" \"$n\"; else printf '%s\\t0\\t\\t\\t0\\n' {i}; fi\n",
+            quote_path(p)
+        ));
+    }
+    // The second reading of the CPU, three seconds after the first: only with a Claude Code open.
+    s.push_str("echo @@CPU2; [ -n \"$C\" ] && sleep 3; for p in $C; do echo \"$p $(cut -d')' -f2- /proc/$p/stat 2>/dev/null | awk '{print $12+$13}')\"; done\n");
+    s
+}
+
+/// Reads the output of `status_script` (pure, tested).
+pub fn parse_status(out: &str, paths: &[String]) -> DevStatus {
+    let mut st = DevStatus::default();
+    let mut section = "";
+    let mut parents: HashMap<u32, u32> = HashMap::new();
+    let mut claude_raw: Vec<ClaudeProc> = vec![];
+    // CPU ticks of each Claude Code at the two readings.
+    let mut cpu: [HashMap<u32, u64>; 2] = [HashMap::new(), HashMap::new()];
+    for line in out.lines() {
+        if let Some(name) = line.strip_prefix("@@") {
+            section = match name.trim() {
+                "NOW" => "now",
+                "TMUX" => "tmux",
+                "PS" => "ps",
+                "CLAUDE" => "claude",
+                "REPO" => "repo",
+                "CPU1" => "cpu1",
+                "CPU2" => "cpu2",
+                _ => "",
+            };
+            continue;
+        }
+        match section {
+            "now" => st.now = line.trim().parse().unwrap_or(0),
+            "tmux" => {
+                if line == "yes" {
+                    st.tmux = true;
+                } else if line == "no" {
+                    st.tmux = false;
+                } else {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if f.len() >= 6 {
+                        st.panes.push(Pane {
+                            session: f[0].to_string(),
+                            attached: f[1].parse().unwrap_or(0),
+                            activity: f[2].parse().unwrap_or(0),
+                            pid: f[3].parse().unwrap_or(0),
+                            path: f[4].to_string(),
+                            command: f[5..].join("\t"),
+                        });
+                    }
+                }
+            }
+            "ps" => {
+                let mut it = line.split_whitespace();
+                if let (Some(Ok(pid)), Some(Ok(ppid))) = (it.next().map(str::parse::<u32>), it.next().map(str::parse::<u32>)) {
+                    parents.insert(pid, ppid);
+                }
+            }
+            "claude" => {
+                let f: Vec<&str> = line.split('\t').collect();
+                if f.len() >= 3
+                    && let Ok(pid) = f[0].parse::<u32>()
+                {
+                    let text = |i: usize| f.get(i).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+                    claude_raw.push(ClaudeProc { pid, elapsed: f[1].parse().unwrap_or(0), cwd: f[2].to_string(), session: None, last_activity: f.get(3).and_then(|m| m.trim().parse().ok()), cpu: None, background: f.get(4).is_some_and(|b| b.trim() == "1"), job: text(5), name: text(6) });
+                }
+            }
+            "cpu1" | "cpu2" => {
+                let mut it = line.split_whitespace();
+                if let (Some(Ok(pid)), Some(Ok(t))) = (it.next().map(str::parse::<u32>), it.next().map(str::parse::<u64>)) {
+                    cpu[usize::from(section == "cpu2")].insert(pid, t);
+                }
+            }
+            "repo" => {
+                let f: Vec<&str> = line.split('\t').collect();
+                if f.len() >= 5
+                    && let Ok(i) = f[0].parse::<usize>()
+                    && let Some(p) = paths.get(i)
+                {
+                    st.repos.push(RepoState {
+                        path: p.clone(),
+                        abs: f[2].to_string(),
+                        exists: f[1] == "1",
+                        branch: Some(f[3].to_string()).filter(|b| !b.is_empty()),
+                        changes: f[4].trim().parse().unwrap_or(0),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    // The tmux session of each Claude Code: the pane whose shell is one of its ancestors.
+    let pane_of: HashMap<u32, String> = st.panes.iter().map(|p| (p.pid, p.session.clone())).collect();
+    for mut c in claude_raw {
+        let pid = c.pid;
+        let mut session = None;
+        let mut cur = pid;
+        for _ in 0..64 {
+            if let Some(s) = pane_of.get(&cur) {
+                session = Some(s.clone());
+                break;
+            }
+            match parents.get(&cur) {
+                Some(&p) if p > 1 && p != cur => cur = p,
+                _ => break,
+            }
+        }
+        let used = match (cpu[0].get(&pid), cpu[1].get(&pid)) {
+            (Some(a), Some(b)) => Some(b.saturating_sub(*a) as u32),
+            _ => None,
+        };
+        c.session = session;
+        c.cpu = used;
+        st.claude.push(c);
+    }
+    // Claude Code spawns helpers with the same name: keep the outermost of each chain.
+    let pids: std::collections::HashSet<u32> = st.claude.iter().map(|c| c.pid).collect();
+    st.claude.retain(|c| parents.get(&c.pid).is_none_or(|pp| !pids.contains(pp)));
+    st
+}
+
+/// What is open on the development server, and the Git state of `paths` (the projects' folders).
+#[tauri::command]
+pub async fn projects_status(state: State<'_, AppState>, server_id: String, paths: Vec<String>) -> CmdResult<DevStatus> {
+    let paths: Vec<String> = paths.into_iter().filter(|p| !p.trim().is_empty()).take(MAX_PATHS).collect();
+    let script = status_script(&paths);
+    let out = if crate::localenv::is_local(&server_id) {
+        crate::localenv::run(&script).await?.0
+    } else {
+        let (_, target) = state.ssh_target(&server_id).await?;
+        state.ssh.get(&target).await?.exec(&script).await?.stdout
+    };
+    Ok(parse_status(&out, &paths))
+}
+
+/// The command that ends the Claude Code with process `pid` on the development server: a background
+/// session with `claude stop <id>` (its daemon would otherwise count it as crashed), any other with
+/// SIGTERM, as closing its terminal would. Checked there first that `pid` still is a Claude Code:
+/// the state read may be half a minute old. Prints `@@GONE` when the process is no longer there.
+pub fn claude_stop_script(pid: u32) -> String {
+    format!(
+        "p={pid}; PATH=\"$HOME/.local/bin:$PATH\"\n\
+         a=$(ps -o comm=,args= -p $p 2>/dev/null)\n\
+         [ -n \"$a\" ] || {{ echo @@GONE; exit 0; }}\n\
+         printf '%s\\n' \"$a\" | awk '($1==\"claude\" || $2 ~ /\\/claude\\/versions\\// || $0 ~ /@anthropic-ai\\/claude-code/) && $0 !~ / (daemon run|bg-pty-host|bg-spare) / {{f=1}} END {{exit !f}}' || {{ echo \"il processo $p non è un Claude Code\"; exit 3; }}\n\
+         j=; if ps -o args= -p \"$(ps -o ppid= -p $p 2>/dev/null | tr -d ' ')\" 2>/dev/null | grep -q bg-pty-host; then j=$(sed -n 's/.*\"jobId\":\"\\([A-Za-z0-9_-]*\\)\".*/\\1/p' \"$HOME/.claude/sessions/$p.json\" 2>/dev/null | head -1); fi\n\
+         if [ -n \"$j\" ] && command -v claude >/dev/null 2>&1; then claude stop \"$j\" 2>&1 || exit 4; else kill -TERM $p 2>&1 || exit 4; fi\n"
+    )
+}
+
+/// Ends a Claude Code that is in no tmux session (a background session, or one in a plain terminal).
+#[tauri::command]
+pub async fn projects_claude_stop(state: State<'_, AppState>, server_id: String, pid: u32) -> CmdResult<()> {
+    let script = claude_stop_script(pid);
+    let (out, code) = if crate::localenv::is_local(&server_id) {
+        crate::localenv::run(&script).await?
+    } else {
+        let (_, target) = state.ssh_target(&server_id).await?;
+        let o = state.ssh.get(&target).await?.exec(&script).await?;
+        (o.stdout, o.exit_code.map(|c| c as i32))
+    };
+    if code != Some(0) {
+        return Err(crate::error::AppError::other(format!("Claude Code non chiuso: {}", out.trim())));
+    }
+    Ok(())
+}
+
+/// Git repositories under ~/projects on the development server (up to three levels down), to
+/// suggest a new project's folder: paths starting with `~/`.
+#[tauri::command]
+pub async fn projects_repos(state: State<'_, AppState>, server_id: String) -> CmdResult<Vec<String>> {
+    let cmd = "cd \"$HOME\" && find projects -maxdepth 4 -name .git -not -path '*/node_modules/*' -not -path '*/vendor/*' 2>/dev/null | sed 's#/\\.git$##' | sort | head -500";
+    let out = if crate::localenv::is_local(&server_id) {
+        crate::localenv::run(cmd).await?.0
+    } else {
+        let (_, target) = state.ssh_target(&server_id).await?;
+        state.ssh.get(&target).await?.exec(cmd).await?.stdout
+    };
+    Ok(out.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| format!("~/{l}")).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tidy_checks_names_and_servers() {
+        let a = tidy(Project { name: " Acme ".into(), dev_path: "~/projects/sinlog-v4/sinlog-acme/".into(), servers: vec!["s1".into(), "s1".into(), "".into(), "s2".into()], ..Default::default() }, &[]).unwrap();
+        assert_eq!((a.name.as_str(), a.dev_path.as_str(), a.servers.len()), ("Acme", "~/projects/sinlog-v4/sinlog-acme", 2));
+        assert!(!a.id.is_empty());
+        assert!(tidy(Project { name: "acme".into(), ..Default::default() }, std::slice::from_ref(&a)).is_err());
+        assert!(tidy(Project { id: a.id.clone(), name: "acme".into(), ..Default::default() }, std::slice::from_ref(&a)).is_ok(), "the same project renamed");
+        assert!(tidy(Project { name: "  ".into(), ..Default::default() }, &[]).is_err());
+        assert_eq!(tidy(Project { name: "Core".into(), kind: " Core ".into(), ..Default::default() }, &[]).unwrap().kind, "libreria", "the core is a library");
+    }
+
+    #[test]
+    fn paths_are_quoted_for_the_remote_shell() {
+        assert_eq!(quote_path("~/projects/a b"), "\"$HOME\"/'projects/a b'");
+        assert_eq!(quote_path("/srv/x'y"), shell_quote("/srv/x'y"));
+        let s = status_script(&["~/projects/x".into()]);
+        assert!(s.contains("d=\"$HOME\"/'projects/x';") && s.contains("@@REPO"));
+    }
+
+    #[test]
+    fn claude_is_stopped_by_pid_after_checking_it() {
+        let s = claude_stop_script(475688);
+        assert!(s.starts_with("p=475688; ") && s.contains("echo @@GONE; exit 0;"), "{s}");
+        assert!(s.contains("claude stop \"$j\"") && s.contains("else kill -TERM $p"), "{s}");
+        assert!(s.contains(r#"sed -n 's/.*"jobId":"\([A-Za-z0-9_-]*\)".*/\1/p' "$HOME/.claude/sessions/$p.json""#), "{s}");
+        assert!(status_script(&[]).contains(r#"n=$(sed -n 's/.*"name":"\([^"]*\)".*/\1/p' "$f" | head -1 | tr -d '\t')"#));
+    }
+
+    #[test]
+    fn status_is_parsed_and_claude_matched_to_tmux() {
+        let out = "@@NOW\n1700000000\n@@TMUX\nyes\n\
+                   progetto-acme\t1\t1699999990\t100\t/home/m/projects/sinlog-v4/sinlog-acme\tclaude\n\
+                   skipper-ab-dev-1\t0\t1699990000\t200\t/home/m\tbash\n\
+                   @@PS\n  100     1\n  101   100\n  102   101\n  300     1\n\
+                   @@CLAUDE\n101\t3600\t/home/m/projects/sinlog-v4/sinlog-acme\t1699999999\t0\n102\t3000\t/home/m/projects/sinlog-v4/sinlog-acme\t\n300\t60\t/home/m/tmp\t\t1\t9f8b3339\tanalisi specifiche\n\
+                   @@CPU1\n101 5000\n300 70\n\
+                   @@REPO\n0\t1\t/home/m/projects/sinlog-v4/sinlog-acme\tmain\t3\n1\t0\t\t\t0\n\
+                   @@CPU2\n101 5006\n300 70\n";
+        let paths = vec!["~/projects/sinlog-v4/sinlog-acme".to_string(), "~/projects/gone".to_string()];
+        let st = parse_status(out, &paths);
+        assert_eq!(st.now, 1_700_000_000);
+        assert!(st.tmux);
+        assert_eq!(st.panes.len(), 2);
+        assert_eq!(st.panes[0].attached, 1);
+        // 102 is a helper of 101: only the outer one is listed.
+        assert_eq!(st.claude.len(), 2, "{:?}", st.claude);
+        assert_eq!(st.claude[0].session.as_deref(), Some("progetto-acme"));
+        assert_eq!(st.claude[0].last_activity, Some(1_699_999_999));
+        assert_eq!(st.claude[1].session, None);
+        assert_eq!((st.claude[0].cpu, st.claude[1].cpu), (Some(6), Some(0)));
+        assert_eq!((st.claude[0].background, st.claude[1].background), (false, true));
+        assert_eq!((st.claude[1].job.as_deref(), st.claude[1].name.as_deref()), (Some("9f8b3339"), Some("analisi specifiche")));
+        assert_eq!((st.claude[0].job.as_deref(), st.claude[0].name.as_deref()), (None, None));
+        assert_eq!(st.repos[0].branch.as_deref(), Some("main"));
+        assert_eq!(st.repos[0].changes, 3);
+        assert!(st.repos[0].exists && !st.repos[1].exists);
+        assert_eq!(st.repos[1].path, "~/projects/gone");
+    }
+}

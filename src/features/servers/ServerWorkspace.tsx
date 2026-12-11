@@ -65,6 +65,8 @@ interface Props {
   compact?: boolean;
   /** Second pane of a server already shown on the left. */
   secondary?: boolean;
+  /** The pane that takes the requests (lib/nav) instead of the server's own: a workspace hosted elsewhere (a project's tab). */
+  navKey?: string;
   onSplit?: (e: React.MouseEvent) => void;
   onCloseSplit?: () => void;
 }
@@ -98,7 +100,7 @@ export function ServerWorkspace(p: Props) {
   const [diskReq, setDiskReq] = useState(0);
   const [procsReq, setProcsReq] = useState(0);
   // The same server shown twice: the right one (`<id>~2`) takes only the requests addressed to it.
-  const navKey = p.secondary ? `${server.id}~2` : server.id;
+  const navKey = p.navKey ?? (p.secondary ? `${server.id}~2` : server.id);
   useEffect(() => {
     const take = () => {
       const r = takeNav(navKey);
@@ -106,7 +108,7 @@ export function ServerWorkspace(p: Props) {
         if (r.path) setFilesGoto({ path: r.path, n: Date.now() });
         onSection("files");
       } else if (r?.type === "terminal") {
-        setTermReq({ n: Date.now(), cwd: r.cwd, command: r.command, agentSession: r.agentSession, firstMessage: r.firstMessage, typeOnly: r.typeOnly, artisan: r.artisan, title: r.title });
+        setTermReq({ n: Date.now(), cwd: r.cwd, command: r.command, agentSession: r.agentSession, firstMessage: r.firstMessage, typeOnly: r.typeOnly, artisan: r.artisan, title: r.title, tmux: r.tmux });
         onSection("terminal");
       } else if (r?.type === "host") {
         if (r.disk) setDiskReq(Date.now());

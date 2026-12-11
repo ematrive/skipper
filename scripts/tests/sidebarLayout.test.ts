@@ -11,18 +11,18 @@ const prod = (l: typeof DEFAULT_LAYOUT) => l.groups.find((g) => g.id === "prod")
 
 // Reorder at the top, both directions.
 let l = placeTool(DEFAULT_LAYOUT, "passwords", "top", "local");
-assert.deepEqual(l.top, ["home", "passwords", "local", "dashboard", "notes", "news"]);
+assert.deepEqual(l.top, ["home", "passwords", "local", "dashboard", "notes", "news", "projects"]);
 l = placeTool(l, "home", "top", "dashboard");
-assert.deepEqual(l.top, ["passwords", "local", "home", "dashboard", "notes", "news"]);
+assert.deepEqual(l.top, ["passwords", "local", "home", "dashboard", "notes", "news", "projects"]);
 // The default is left as it was.
-assert.deepEqual(DEFAULT_LAYOUT.top, ["home", "local", "dashboard", "passwords", "notes", "news"]);
+assert.deepEqual(DEFAULT_LAYOUT.top, ["home", "local", "dashboard", "passwords", "notes", "news", "projects"]);
 
 // Procedure out of its folder: before Dashboard, after it (= before Password), at the end of the top.
 l = placeTool(DEFAULT_LAYOUT, "procedures", "top", "dashboard");
-assert.deepEqual(l.top, ["home", "local", "procedures", "dashboard", "passwords", "notes", "news"]);
+assert.deepEqual(l.top, ["home", "local", "procedures", "dashboard", "passwords", "notes", "news", "projects"]);
 assert.deepEqual(prod(l), ["prodlog"]);
-assert.deepEqual(placeTool(DEFAULT_LAYOUT, "procedures", "top", "passwords").top, ["home", "local", "dashboard", "procedures", "passwords", "notes", "news"]);
-assert.deepEqual(placeTool(DEFAULT_LAYOUT, "procedures", "top", null).top, ["home", "local", "dashboard", "passwords", "notes", "news", "procedures"]);
+assert.deepEqual(placeTool(DEFAULT_LAYOUT, "procedures", "top", "passwords").top, ["home", "local", "dashboard", "procedures", "passwords", "notes", "news", "projects"]);
+assert.deepEqual(placeTool(DEFAULT_LAYOUT, "procedures", "top", null).top, ["home", "local", "dashboard", "passwords", "notes", "news", "projects", "procedures"]);
 
 // Into a folder: between two tools, at its end.
 l = placeTool(DEFAULT_LAYOUT, "passwords", "multi", "multicmd");
@@ -50,7 +50,7 @@ assert.equal(placeGroup(DEFAULT_LAYOUT, "compare", "prod"), DEFAULT_LAYOUT);
 // A saved layout: unknown ids out, duplicates once, missing tools and folders back in place.
 const saved = { top: ["passwords", "ghost", "home", "home"], groups: [{ id: "prod", tools: ["procedures", "local"] }, { id: "nope", tools: ["x"] }, { id: "web", tools: ["diff"] }] };
 const n = normalizeLayout(saved);
-assert.deepEqual(n.top, ["passwords", "home", "dashboard", "notes", "news"]);
+assert.deepEqual(n.top, ["passwords", "home", "dashboard", "notes", "news", "projects"]);
 assert.deepEqual(n.groups.map((g) => g.id), ["multi", "compare", "prod", "web", "mcp"]);
 assert.deepEqual(n.groups.find((g) => g.id === "prod")!.tools, ["procedures", "local", "prodlog"]);
 assert.deepEqual(n.groups.find((g) => g.id === "compare")!.tools, ["diff", "datadiff", "profiles"]);

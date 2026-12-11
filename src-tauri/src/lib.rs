@@ -21,6 +21,7 @@ pub mod lockwatch;
 pub mod manager;
 pub mod mcp;
 pub mod claude_sessions;
+pub mod projects;
 pub mod claudeusage;
 pub mod menubar;
 pub mod menubar_panel;
@@ -231,6 +232,12 @@ pub fn run() {
             commands::close_connection,
             commands::list_open,
             commands::server_tunnels_save,
+            projects::projects_list,
+            projects::projects_save,
+            projects::projects_delete,
+            projects::projects_status,
+            projects::projects_repos,
+            projects::projects_claude_stop,
             tunnels::tunnel_list,
             nodered::nodered_info,
             nodered::nodered_copies,

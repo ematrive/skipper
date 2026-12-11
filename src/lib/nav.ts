@@ -21,8 +21,9 @@ export type NavRequest = (
   /** Terminal tab: a new terminal in `cwd`, or `command` run in the active one. With
    *  `agentSession`: a new terminal starting an agent (already confirmed), and `firstMessage`
    *  typed into the agent once it reached Skipper. With `typeOnly`: `command` is typed, not run,
-   *  in a new terminal (the user checks it and presses Enter). With `artisan` (an app path): the Artisan dialog. */
-  | { type: "terminal"; connId: string; cwd?: string; command?: string; agentSession?: string; firstMessage?: string; braveServer?: string; typeOnly?: boolean; artisan?: string; title?: string }
+   *  in a new terminal (the user checks it and presses Enter). With `artisan` (an app path): the Artisan dialog.
+   *  With `tmux`: the tab of that tmux session (attached, or created in `cwd`); an open one is shown. */
+  | { type: "terminal"; connId: string; cwd?: string; command?: string; agentSession?: string; firstMessage?: string; braveServer?: string; typeOnly?: boolean; artisan?: string; title?: string; tmux?: string }
   /** Host view of the server; with `disk` the «Spazio su disco» of its fullest disk, with `procs` «CPU e memoria». */
   | { type: "host"; connId: string; disk?: boolean; procs?: boolean }
   /** «Laravel» section of the server. */
@@ -45,7 +46,11 @@ export type NavRequest = (
   | { type: "overview"; connId: string }
   /** Testi of «Questo Mac» (connId "local"): open these files, or a new text (with `content`: holding it, named `name`). */
   | { type: "texts"; connId: string; paths?: string[]; create?: boolean; content?: string; name?: string }
-) & { pane?: string };
+) & {
+  pane?: string;
+  /** Already taken by a view that hosts the workspace itself (a project's tab in «Multitasking»): the shell does not change view. */
+  embedded?: boolean;
+};
 
 /** Event to the shell (select the workspace) and to the workspaces (consume the request). */
 export const NAV_EVENT = "connector:nav";
@@ -54,7 +59,18 @@ const pending = new Map<string, NavRequest>();
 /** Name of the terminal tab of an agent: «agente - cliente-uno». */
 export const agentTabTitle = (server: string) => `agente - ${server}`;
 
+/**
+ * A view that hosts workspaces of its own (the tab of a project in «Multitasking») takes the requests
+ * for them while it is in front: it returns true when the request is its own, and the shell never
+ * sees it. Requests already addressed (`pane`, `embedded`) are not asked again.
+ */
+let interceptor: ((r: NavRequest) => boolean) | null = null;
+export function setNavInterceptor(f: ((r: NavRequest) => boolean) | null) {
+  interceptor = f;
+}
+
 export function navigate(r: NavRequest) {
+  if (!r.pane && !r.embedded && interceptor?.(r)) return;
   pending.set(r.pane ?? r.connId, r);
   window.dispatchEvent(new CustomEvent(NAV_EVENT, { detail: r }));
 }

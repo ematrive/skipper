@@ -5,7 +5,7 @@
  */
 import { aiRedetect, useAiVersion } from "../../lib/ai";
 import { tunnelApi, useActiveTunnels } from "../../lib/tunnels";
-import { Activity, Bell, Bot, Brain, Bug, FolderOpen, LayoutTemplate, Star, Trash2, X, DatabaseBackup, Download, ChevronDown, ChevronUp, Fingerprint, Flame, Gauge, KeyRound, Loader2, Mail, MessagesSquare, Network, Palette, Power, RotateCcw, Shield, Sparkles, SquareTerminal, Table2, type LucideIcon } from "lucide-react";
+import { Activity, FolderGit2, Bell, Bot, Brain, Bug, FolderOpen, LayoutTemplate, Star, Trash2, X, DatabaseBackup, Download, ChevronDown, ChevronUp, Fingerprint, Flame, Gauge, KeyRound, Loader2, Mail, MessagesSquare, Network, Palette, Power, RotateCcw, Shield, Sparkles, SquareTerminal, Table2, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePaneSize } from "../../lib/colwidths";
 import { AI_MEMORY_EVENT, AI_MEMORY_MAX, aiMemoryApi, type AiMemory, api, braveApi, googleApi, helpdeskApi, type HelpdeskSettings, type MailCleanSettings, lockApi, mcpExternalApi, mcpServersApi, toAppError, worklogApi, type WorklogSettings, type ServerConfig, type BraveSettings, type CalendarInfo, type CalendarSettings, type GoogleStatus, type LockState, type McpExternalStatus, type McpServer } from "../../lib/api";
@@ -47,6 +47,7 @@ const CATS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "aspetto", label: "Aspetto", icon: Palette },
   { id: "editor", label: "Editor e tabelle", icon: Table2 },
   { id: "avvio", label: "Avvio e comportamento", icon: Power },
+  { id: "multitasking", label: "Multitasking", icon: FolderGit2 },
   { id: "background", label: "Attività in background", icon: Activity },
   { id: "barra", label: "Barra dei menu", icon: Gauge },
   { id: "aggiornamenti", label: "Aggiornamenti", icon: Download },
@@ -367,6 +368,10 @@ export function SettingsView() {
                   <Toggle k="plainInputs" />
                 </Row>
               </Section>
+            </Cat>
+
+            <Cat id="multitasking">
+              <ClientsSection />
             </Cat>
 
             <Cat id="background">
@@ -1165,6 +1170,35 @@ function BraveSection() {
   );
 }
 
+/** «Multitasking»: the personal page of the projects being developed (off by default: the sidebar of the others stays as it is). */
+function ClientsSection() {
+  const s = useSettings();
+  const [servers, setServers] = useState<ServerConfig[]>([]);
+  useEffect(() => {
+    void api.listServers().then((v) => setServers(v.filter((x) => x.ssh).sort((a, b) => a.name.localeCompare(b.name))), () => {});
+  }, []);
+  return (
+    <Section title="Multitasking" icon={FolderGit2} iconClass="text-sky-600" keys={["projectsView", "projectsDevServer", "projectsClaude"]} help="multitasking#impostazioni">
+      <Row label="Pagina Multitasking" hint="Nella barra laterale: i progetti su cui lavori in parallelo (clienti, librerie come il core), ognuno con la sua cartella sul server di sviluppo, i suoi server e le sessioni tmux e Claude Code aperte. Solo per te: gli altri non la vedono.">
+        <Toggle k="projectsView" />
+      </Row>
+      <Row label="Server di sviluppo" hint="Dove sviluppi i progetti: Skipper ci legge sessioni tmux, Claude Code e stato dei repository, e ci apre terminale e file.">
+        <select className="field w-auto py-1" value={s.projectsDevServer} onChange={(e) => setSetting("projectsDevServer", e.target.value)}>
+          <option value="">— nessuno —</option>
+          {servers.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row label="Apri Claude Code con il progetto" hint="Aprendo un progetto, Skipper scrive «claude» nel suo terminale tmux. Non lo fa se nella sessione c'è già Claude Code o se sta girando altro (un editor, un comando).">
+        <Toggle k="projectsClaude" />
+      </Row>
+    </Section>
+  );
+}
+
 /** Assistente: the Claude Code of this Mac behind the ✨ buttons and the chat. */
 function AiSection() {
   const s = useSettings();
@@ -1631,18 +1665,18 @@ function GoogleSection() {
       {clientRows ? (
         <Row label="Client OAuth" hint={st.ownClient ? "Client inserito su questo Mac (ID e segreto nel portachiavi). Rimuovendolo si torna a quello di Skipper, se c'è" : "Del progetto Google Cloud della tua organizzazione: «ID client» e «Client secret» del client di tipo App desktop. Cambiandolo l'account va ricollegato"}>
           {st.ownClient ? (
-            <button className="btn" disabled={!!busy} onClick={() => void act("client", () => googleApi.setClient("", ""), "Client rimosso")}>
+            <button className="btn" disabled={!!busy} onClick={() => void act("client", () => googleApi.setClient("", ""), "Project rimosso")}>
               Rimuovi
             </button>
           ) : (
             <>
               <input className="field w-56 font-mono text-xs" value={id} onChange={(e) => setId(e.target.value)} placeholder="….apps.googleusercontent.com" />
-              <input type="password" className="field w-40 font-mono text-xs" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Client secret" />
+              <input type="password" className="field w-40 font-mono text-xs" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Project secret" />
               <button
                 className="btn"
                 disabled={!!busy || !id.trim() || !secret.trim()}
                 onClick={() =>
-                  void act("client", () => googleApi.setClient(id, secret), "Client Google salvato").then(() => {
+                  void act("client", () => googleApi.setClient(id, secret), "Project Google salvato").then(() => {
                     setId("");
                     setSecret("");
                   })
@@ -1988,7 +2022,7 @@ function NetbirdSection() {
   };
   return (
     <Section title="NetBird" icon={Network} help="multi-cliente#netbird">
-      <Row label="Client di questo Mac" hint="Letto da «netbird status»: se è spento o chiede il login, la dashboard e gli errori di connessione lo dicono">
+      <Row label="Project di questo Mac" hint="Letto da «netbird status»: se è spento o chiede il login, la dashboard e gli errori di connessione lo dicono">
         <span className="text-xs">{local ? <LocalClientState s={local} /> : "…"}</span>
         <button className="btn" onClick={() => void readLocal()}>
           Aggiorna

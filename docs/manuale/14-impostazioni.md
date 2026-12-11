@@ -32,6 +32,12 @@ La pagina è una colonna di riquadri raggruppati per argomento. L'**indice a sin
 - **Repository git di altri utenti consentiti**: i repository che hai permesso di leggere al pannello Git anche se appartengono a un altro utente del server. **Revoca** li blocca di nuovo. Vedi [Repository di un altro utente](099-git.md#repository-di-un-altro-utente).
 - **Niente maiuscole e correzioni automatiche**: nei campi di testo «sinlog» resta «sinlog», senza correzioni né sottolineature rosse. Disattivandolo vale quello che è impostato in macOS (Impostazioni di Sistema → Tastiera → Sorgenti di input → Modifica).
 
+## Multitasking
+
+- **Pagina Multitasking**: mostra [Multitasking](09376-multitasking.md) nella barra laterale e in ⌘K. Spenta (predefinito), non compare.
+- **Server di sviluppo**: il server dove sviluppi i progetti. Skipper ci legge le sessioni tmux, i Claude Code e lo stato dei repository, e ci apre terminale e file dentro la pagina.
+- **Apri Claude Code con il progetto**: aprendo un progetto, Skipper avvia `claude` nel suo terminale tmux. Accesa di serie. Vedi [Claude Code parte con il progetto](09376-multitasking.md#claude-code-parte-con-il-progetto).
+
 ## Attività in background
 
 Qui trovi in un posto solo quello che Skipper fa da solo mentre è aperto, anche con la finestra chiusa, con quanto spesso gira e cosa costa. Spegni quello che non ti serve. Le stesse scelte restano anche nella pagina della funzione: cambiarle qui o là è la stessa cosa, e il link accanto a ogni voce porta lì.

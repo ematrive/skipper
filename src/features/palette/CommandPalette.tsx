@@ -7,7 +7,8 @@ import { SPLIT_TOOLS, toolPane } from "../../lib/toolPanes";
 import { fuzzy } from "../../lib/fuzzy";
 import { useAiBlocked } from "../ai/AiButton";
 import { openChat } from "../ai/chatStore";
-import { NotebookPen, Newspaper, Cable, Activity, BookOpen, Box, BookmarkCheck, Bot, Clock, Columns2, Database, Diff, Download, Eye, FileCode, FolderOpen, GitCompare, Globe, History, Home, KeyRound, Layers, LayoutDashboard, ListChecks, Play, Plus, RefreshCw, ScrollText, Search, Server, Settings, Sparkles, SquareTerminal, Star, Table2, Webhook, Wrench, Zap, ZoomIn, ZoomOut, Plug, Maximize2 } from "lucide-react";
+import { FolderGit2, NotebookPen, Newspaper, Cable, Activity, BookOpen, Box, BookmarkCheck, Bot, Clock, Columns2, Database, Diff, Download, Eye, FileCode, FolderOpen, GitCompare, Globe, History, Home, KeyRound, Layers, LayoutDashboard, ListChecks, Play, Plus, RefreshCw, ScrollText, Search, Server, Settings, Sparkles, SquareTerminal, Star, Table2, Webhook, Wrench, Zap, ZoomIn, ZoomOut, Plug, Maximize2 } from "lucide-react";
+import { useSettings } from "../../lib/settings";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { connLabel, mcpServersApi, toolsApi, type ConnectionConfig, type McpSavedCall, type McpServer, type SavedQuery } from "../../lib/api";
 import { openMcpServer, runSavedCall } from "../../lib/mcpSaved";
@@ -31,7 +32,7 @@ import { matches as noteMatches, noteTitle, snippet as noteSnippet, KIND_LABEL }
 export interface PaletteActions {
   connect: (id: string) => void;
   split: (id: string) => void;
-  tool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp") => void;
+  tool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp" | "projects") => void;
   newConnection: () => void;
   newResource: (serverId: string) => void;
   checkUpdate: () => void;
@@ -107,6 +108,7 @@ export function CommandPalette({
 
   // Assistente: a question about the view in front (its context is published by the view).
   const aiOn = !useAiBlocked(current);
+  const { projectsView } = useSettings();
   // The chat sends the screen in front by itself (aiContext.ts).
   const askClaude = (question?: string) => openChat(question);
 
@@ -246,6 +248,7 @@ export function CommandPalette({
     act("investigation", Bot, current?.serverName ? `Nuova indagine su ${current.serverName}` : "Nuova indagine", () => openInvestigation({ serverId: current?.serverId }), "agente opencode codex segnalazione cliente mail screenshot errore bug");
     act("fleet", Bot, "Agente su tutti i server (Claude Code, sola lettura)", () => void startFleet().catch(() => {}), "claude flotta clienti domande confronta tutti");
     act("home", Home, "Home", () => actions.tool("home"), "inizio avvio recenti preferite ⌘⇧H");
+    if (projectsView) act("projects", FolderGit2, "Multitasking", () => actions.tool("projects"), "multitasking progetti clienti core librerie server sviluppo tmux sessioni claude code");
     act("local-term", SquareTerminal, "Terminale su Questo Mac", () => navigate({ type: "terminal", connId: "local" }), "locale mac zsh shell tmux claude iterm");
     act("local-texts", FileCode, "Testi (Questo Mac)", () => navigate({ type: "texts", connId: "local" }), "editor sublime note file di testo");
     act("local-new-text", Plus, "Nuovo testo", () => navigate({ type: "texts", connId: "local", create: true }), "editor sublime nota file senza titolo");
@@ -304,7 +307,7 @@ export function CommandPalette({
     if (current?.serverId) act("newres", Plus, `Aggiungi risorsa a ${byId.get(current.serverId)?.name ?? current.name}`, () => actions.newResource(current.serverId), "database redis s3");
     act("update", Download, "Verifica aggiornamenti di Skipper", actions.checkUpdate, "nuova versione");
     return out;
-  }, [favorites, recent, connections, openIds, q, saved, profiles, byId, current, actions, quick, mon, aiOn, webPages, opened, logins, notes, mcpSaved, mcpServers, boards]);
+  }, [favorites, recent, connections, openIds, q, saved, profiles, byId, current, actions, quick, mon, aiOn, projectsView, webPages, opened, logins, notes, mcpSaved, mcpServers, boards]);
 
   const shown = useMemo(() => {
     const needle = q.trim();

@@ -1,4 +1,4 @@
-import { ArrowLeft, Home, KeyRound, NotebookPen, Newspaper, Laptop, Settings, AlertTriangle, Briefcase, ChevronRight, Flame, OctagonAlert, ScrollText, SquareTerminal, BookmarkCheck, BookOpen, Diff, Download, GitCompare, Loader2, Monitor, Moon, Sun, Sparkles, X, Layers, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Server, Star, Users, Wrench, Lock, ListChecks, Plug, Folder, Bookmark, Heart, Zap, Globe, Flag, Shield, Database, Wrench as WrenchIcon, Users as UsersIcon, Briefcase as BriefcaseIcon, Star as StarIcon, Building2, Rocket, FileCode, ExternalLink, SlidersHorizontal, EyeOff, Filter, Inbox } from "lucide-react";
+import { ArrowLeft, FolderGit2, Home, KeyRound, NotebookPen, Newspaper, Laptop, Settings, AlertTriangle, Briefcase, ChevronRight, Flame, OctagonAlert, ScrollText, SquareTerminal, BookmarkCheck, BookOpen, Diff, Download, GitCompare, Loader2, Monitor, Moon, Sun, Sparkles, X, Layers, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Server, Star, Users, Wrench, Lock, ListChecks, Plug, Folder, Bookmark, Heart, Zap, Globe, Flag, Shield, Database, Wrench as WrenchIcon, Users as UsersIcon, Briefcase as BriefcaseIcon, Star as StarIcon, Building2, Rocket, FileCode, ExternalLink, SlidersHorizontal, EyeOff, Filter, Inbox } from "lucide-react";
 import { tunnelApi, useActiveTunnels } from "../../lib/tunnels";
 import { setSetting, useSettings } from "../../lib/settings";
 import { addFolder, addItem, cleanUrl, editFolder, editItem, isHidden, isItemsFolder, isShortcut, itemOf, MCP_GROUP, normalizeLayout, placeGroup, placeTool, removeFolder, removeItem, setHidden, toolGroup, WEB_GROUP, type Shortcut, type SidebarFolder, type SidebarItem, type SidebarLayout } from "../../lib/sidebarLayout";
@@ -80,7 +80,7 @@ interface Props {
   webPage: string | null;
   openWebPages: string[];
   onWebPage: (id: string) => void;
-  onTool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp") => void;
+  onTool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp" | "projects") => void;
   collapsed: boolean;
   onToggle: () => void;
   /** «Indietro»: back to the previous screen. */
@@ -93,6 +93,7 @@ type ToolId = Parameters<Props["onTool"]>[0];
  *  still show the active tool). Their order and folders are chosen by dragging (lib/sidebarLayout). */
 const TOOL_INFO: Record<string, [typeof Home, string]> = {
   home: [Home, "Home"],
+  projects: [FolderGit2, "Multitasking"],
   local: [Laptop, "Questo Mac"],
   dashboard: [LayoutDashboard, "Dashboard"],
   passwords: [KeyRound, "Password"],
@@ -294,12 +295,13 @@ export function Sidebar(props: Props) {
     });
   // Order of the tools and folders, chosen by dragging (pointer events: HTML drag and drop is
   // unreliable in the webview), as the tool tabs of a server.
-  const { sidebarLayout } = useSettings();
+  const { sidebarLayout, projectsView } = useSettings();
   const layout = useMemo(() => normalizeLayout(sidebarLayout), [sidebarLayout]);
   const layoutRef = useRef<SidebarLayout>(layout);
   layoutRef.current = layout;
   // Hidden tools and folders are not drawn (still reachable from ⌘K).
-  const visible = (ids: string[]) => ids.filter((id) => !isHidden(layout, id));
+  // «Multitasking» only for who switched it on (Impostazioni → Multitasking).
+  const visible = (ids: string[]) => ids.filter((id) => !isHidden(layout, id) && (id !== "projects" || projectsView));
   const shownGroups = layout.groups.filter((g) => !isHidden(layout, g.id));
   // Nothing moves while dragging: a line shows where it will go (`mark`), the move happens on release.
   type Drop = { group: string; before: string | null } | null;

@@ -50,7 +50,7 @@ import type { SyncReport } from "./lib/api";
 import { DragGhost, setDropHandlers } from "./lib/dnd";
 import { CONNECTIONS_CHANGED, openQuickCopy, QuickCopyHost } from "./features/tools/QuickCopy";
 import { supports } from "./lib/capabilities";
-import { BoardView, BoardsView, CopyProfilesView, DataDiffView, MultiCommandView, HelpView, MultiQueryView, McpView, NewsView, NotesView, PasswordsView, ProceduresView, ProdLogView, SchemaDiffView, SettingsView } from "./features/views";
+import { BoardView, BoardsView, ProjectsView, CopyProfilesView, DataDiffView, MultiCommandView, HelpView, MultiQueryView, McpView, NewsView, NotesView, PasswordsView, ProceduresView, ProdLogView, SchemaDiffView, SettingsView } from "./features/views";
 import { PROCEDURES_EVENT } from "./features/procedures/procApi";
 import { MULTICMD_EVENT } from "./features/sinlog/multiCmdNav";
 import { hasLaravel } from "./features/laravel/apps";
@@ -80,7 +80,7 @@ const backstack = createBackstack();
 /** Narrowest pane of the side-by-side view, in px. */
 const MIN_PANE = 420;
 
-type Tool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp";
+type Tool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp" | "projects";
 type View =
   | { mode: "edit"; conn: ConnectionConfig; copyFrom?: string }
   | { mode: "server"; server: ServerConfig; copyFrom?: string }
@@ -204,6 +204,9 @@ export default function App() {
   // «Questo Mac» stays mounted once shown, however it was opened (sidebar, ⌘K, a link): its
   // terminals and editors keep living while another server or tool is in front.
   if (!localSeen && view.mode === "tool" && view.tool === "local") setLocalSeen(true);
+  const [projectsSeen, setProjectsSeen] = useState(false);
+  const onProjects = view.mode === "tool" && view.tool === "projects";
+  if (!projectsSeen && onProjects) setProjectsSeen(true);
   const reload = useCallback(async () => {
     const [list, srv, open] = await Promise.all([api.listConnections(), api.listServers(), api.listOpen()]);
     setConnections(list);
@@ -1215,6 +1218,8 @@ export default function App() {
     };
     const onNav = (e: Event) => {
       const r = (e as CustomEvent<NavRequest>).detail;
+      // Taken by the view that hosts the workspace (a project's tab): the view stays as it is.
+      if (r.embedded) return;
       // «Questo Mac»: its view takes the request (where it is, if already on the right).
       if (r.connId === LOCAL_ID) {
         setLocalSeen(true);
@@ -1594,6 +1599,14 @@ export default function App() {
           />
         )}
         {view.mode === "tool" && view.tool === "settings" && <SettingsView />}
+        {/* «Multitasking»: kept mounted once shown, so the projects open in it (terminals, files, servers) survive a visit elsewhere. */}
+        {(projectsSeen || onProjects) && (
+          <div className={onProjects ? "h-full" : "hidden"}>
+            <ActiveContext.Provider value={onProjects}>
+              <ProjectsView onEditServer={editServer} onEditResource={editResource} onNewResource={newResource} onChanged={() => void reload()} />
+            </ActiveContext.Provider>
+          </div>
+        )}
         <TourHost />
         <ProposalHost />
         <BatchHost />

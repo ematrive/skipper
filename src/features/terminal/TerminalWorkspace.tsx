@@ -80,6 +80,8 @@ export interface TermRequest {
   artisan?: string;
   /** Name of the new tab (an agent: «agente - <server>»), kept even with tmux. */
   title?: string;
+  /** The tab of this tmux session: shown if open, else attached (created in `cwd` if missing) and `command` run in it. */
+  tmux?: string;
 }
 
 const TABS_KEY = TERM_TABS_KEY;
@@ -294,6 +296,14 @@ export function TerminalWorkspace({ conn, request, agents = false, brave = false
       // Confirmed where it was started: a new terminal with the agent.
       window.dispatchEvent(new Event("connector:agent-started"));
       void openTab(undefined, `${request.command}\r`, undefined, request.agentSession, request.firstMessage, request.braveServer, request.title, !!request.title);
+      return;
+    }
+    if (request.tmux) {
+      // «Multitasking»: the project's session, one tab only. `command` (Claude Code) is typed
+      // only into a tab opened now: whoever asks knows the session is at its prompt.
+      const open = tabsRef.current.find((t) => t.tmux === request.tmux);
+      if (open) showTab(open.id);
+      else void openTab(request.cwd, request.command ? `${request.command}\r` : undefined, request.tmux);
       return;
     }
     if (request.artisan) {

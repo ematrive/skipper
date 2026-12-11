@@ -32,4 +32,5 @@ export const BoardView = lazyView(() => import("./boards/BoardsView").then((m) =
 export const MultiCommandView = lazyView(() => import("./sinlog/MultiCommandView").then((m) => m.MultiCommandView));
 export const DataDiffView = lazyView(() => import("./sinlog/DataDiffView").then((m) => m.DataDiffView));
 export const ServicesPanel = lazyView(() => import("./sinlog/ServicesPanel").then((m) => m.ServicesPanel));
+export const ProjectsView = lazyView(() => import("./projects/ProjectsView").then((m) => m.ProjectsView));
 export const LaravelView = lazyView(() => import("./laravel/LaravelView").then((m) => m.LaravelView));

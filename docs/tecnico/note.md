@@ -65,6 +65,18 @@ Perché alcune cose sono fatte così, cosa ha già fatto perdere tempo e quali l
 
 ## Trappole note
 
+### Multitasking
+
+- **Sessioni in background di Claude Code: nome e chiusura.** Nome e `jobId` vengono da `~/.claude/sessions/<pid>.json`, un file interno di Claude Code (visto con la 2.1.337), letto con `sed`: se il formato cambia, la riga resta senza nome e la ✕ ripiega su `kill -TERM`. Una sessione in background va chiusa con `claude stop <jobId>`, non con `kill`. Lo script aggiunge `~/.local/bin` al PATH perché una shell SSH non interattiva non lo ha.
+- **`claude` scritto nel terminale del progetto.** Parte come `initialInput` della scheda, 400 ms dopo l'apertura, quindi finisce nel pane attivo della sessione tmux. Lo stato letto può avere fino a 30 secondi: `wantsClaude` lo scrive solo se tutti i pane sono al prompt di una shell (`SHELLS`), mai quando lo stato non è ancora stato letto.
+- **Il daemon di Claude Code non è una sessione.** `claude daemon run` (ppid 1, cartella home) e i suoi `bg-pty-host` e `bg-spare` hanno `comm` `claude` ma non sono sessioni: lo script li esclude. La sessione in background vera è il figlio di `bg-pty-host`, con `comm` uguale al numero di versione (`…/claude/versions/2.1.337 --resume …`): si riconosce dal percorso dell'eseguibile ed è segnata `background`. Prima il daemon compariva come «Claude Code fermo da 20 giorni» tra le altre sessioni e nascondeva la sessione vera.
+
+- **Claude Code «al lavoro».** L'ultima scrittura del jsonl non basta: durante un comando lungo non scrive per minuti. Si guarda anche la CPU del processo (`BUSY_TICKS` in `lib/projects.ts`): misurati sul server di sviluppo il 2026-12-07, al lavoro 3–15 tick in 2 s, in attesa 0 (un solo processo in attesa misurato). Un Claude Code fermo su una richiesta di permesso non è stato misurato.
+
+- **Lo stesso server montato due volte.** Un server aperto in una linguetta di «Multitasking» è un secondo `ServerWorkspace` non `secondary`: se è aperto anche dalla barra laterale, i due salvano le stesse schede (terminale, SQL) e una richiesta `navigate` per una sua risorsa la prende il primo `SqlWorkspace` montato. Non è `secondary` apposta: così ripristina le schede e riceve tabelle e query.
+- **`navigate` dentro «Multitasking».** Con una linguetta di progetto in primo piano le richieste per i suoi server non arrivano ad `App.tsx` (`setNavInterceptor`). Una richiesta nuova che deve cambiare vista va lanciata con la pagina non attiva, oppure verso un server che non è del progetto.
+- **«In corso».** Le voci pubblicate dai server ospitati hanno pane `proj:…`: `goOpen` non sa portare in primo piano la pagina Multitasking, cambia solo la sezione.
+
 ### Compilazione e sviluppo
 
 - **cargo ucciso dal limite di memoria.** Con 3 GB, `cargo test --lib` e `cargo clippy` morivano in silenzio (exit 143, `oom-kill` in `journalctl --user`), anche con `CARGO_INCREMENTAL=0`: il limite è ora 6 GB. Va controllato il codice d'uscita di cargo, non quello di un `grep` in coda.
@@ -167,7 +179,7 @@ Perché alcune cose sono fatte così, cosa ha già fatto perdere tempo e quali l
   - copia su un Node-RED di prova (`nodered_copy.rs`): gli id restano quelli dell'originale, così una seconda copia aggiorna la prima; un id della destinazione usato da un altro nodo ferma la copia. Un nodo di configurazione riusato non porta con sé quelli che referenzia (il broker di prova ha il suo TLS). I riferimenti seguiti sono le proprietà stringa di primo livello e i `value` dell'`env` delle istanze di subflow; i `link out`/`link call` verso altri tab restano puntati a nodi che la destinazione non ha (avviso di `check`). L'agente cerca la destinazione tra tutte le risorse (non solo del server della sessione), ma solo di prova e con gli agenti accesi. Gli errori di `check` valgono come per una proposta: un filo rotto già presente nella sorgente blocca la copia solo se nella destinazione è nuovo;
   - prove: `docker compose --profile extra up -d --wait sshd nodered nodered-auth` in `dev/`, poi `CONNECTOR_IT=1 cargo test --test nodered`.
 
-- **Build dei test sotto 3G**: `cargo test --lib` con le informazioni di debug porta rustc oltre i 3 GB e viene ucciso (oom-kill in `journalctl --user`, exit 143). Si aggiunge `--config 'profile.dev.package.connector.debug=false'`: picco intorno a 2,2 GB, e solo il crate dell'app si ricompila.
+- **Build dei test sotto 3G**: `cargo test --lib` con le informazioni di debug porta rustc oltre i 3 GB e viene ucciso (oom-kill in `journalctl --user`, exit 143). Si aggiunge `--config 'profile.dev.package.connector.debug=false'`: picco intorno a 2,2 GB, e solo il crate dell'app si ricompila. Il 2026-12-07 non bastava più: anche così, e con `CARGO_INCREMENTAL=0`, `cargo test --lib` è stato ucciso a 3 GB. Sotto il limite passa ancora `cargo check --lib --tests` (compila i test senza eseguirli).
 
 ## Limiti noti
 
