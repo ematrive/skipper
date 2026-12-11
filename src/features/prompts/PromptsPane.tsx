@@ -430,7 +430,10 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
   // ---------- «Sistema»: Claude rewrites, the changes are reviewed ----------
   const reviewRun = useRef<AiRun | null>(null);
   const reviewText = useRef("");
+  // Bumped by Annulla and by every new request: an answer that arrives later is ignored.
+  const reviewGen = useRef(0);
   useEffect(() => {
+    reviewGen.current++;
     reviewRun.current?.cancel();
     setReview(null);
   }, [draftId]);
@@ -441,16 +444,24 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     if (!before.trim()) return;
     // The editor goes away during the review (a new one comes back after it).
     viewRef.current = null;
+    // Anything added to the draft now would be lost with Applica; the quotes would be stale anyway.
+    issuesGen.current++;
+    issuesRun.current?.cancel();
+    setIssues(null);
+    const gen = ++reviewGen.current;
     setReview({ before, proposal: "", streaming: true });
     try {
       const b = await getBrief();
-      const run = aiAsk("promptRewrite", draftContext(before, briefText(b, project.name)), { onText: (t) => setReview((r) => r && { ...r, proposal: t }) });
+      if (gen !== reviewGen.current) return;
+      const run = aiAsk("promptRewrite", draftContext(before, briefText(b, project.name)), { onText: (t) => gen === reviewGen.current && setReview((r) => r && { ...r, proposal: t }) });
       reviewRun.current = run;
       const proposal = stripFence(await run.done);
+      if (gen !== reviewGen.current) return;
       if (!proposal) throw new Error("Claude non ha proposto niente");
       reviewText.current = proposal;
       setReview((r) => r && { ...r, proposal, streaming: false });
     } catch (e) {
+      if (gen !== reviewGen.current) return;
       setReview(null);
       if (!isCancel(e)) notifyError(e, "Sistema non riuscito");
     }
@@ -462,6 +473,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     setTimeout(() => viewRef.current?.focus(), 30);
   };
   const dropReview = () => {
+    reviewGen.current++;
     reviewRun.current?.cancel();
     setReview(null);
   };
@@ -471,7 +483,9 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
   const [issuesBusy, setIssuesBusy] = useState(false);
   const [issuesErr, setIssuesErr] = useState<string | null>(null);
   const issuesRun = useRef<AiRun | null>(null);
+  const issuesGen = useRef(0);
   useEffect(() => {
+    issuesGen.current++;
     issuesRun.current?.cancel();
     setIssues(null);
   }, [draftId]);
@@ -481,16 +495,20 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     setIssues([]);
     setIssuesErr(null);
     setIssuesBusy(true);
+    const gen = ++issuesGen.current;
     try {
       const b = await getBrief();
+      if (gen !== issuesGen.current) return;
       const run = aiAsk("promptAnalyze", draftContext(draftRef.current?.body ?? "", briefText(b, project.name)));
       issuesRun.current = run;
-      setIssues(parseIssues(await run.done));
+      const found = parseIssues(await run.done);
+      if (gen === issuesGen.current) setIssues(found);
     } catch (e) {
+      if (gen !== issuesGen.current) return;
       if (isCancel(e)) setIssues(null);
       else setIssuesErr(errMsg(e));
     } finally {
-      setIssuesBusy(false);
+      if (gen === issuesGen.current) setIssuesBusy(false);
     }
   };
   const showIssue = (i: Issue) => {
@@ -503,7 +521,9 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
 
   // ---------- rules repeated across the project's prompts → CLAUDE.md ----------
   const ignoredRules = settings.promptIgnoredRules[project.id];
-  const rules = useMemo(() => (briefNow ? repeatedRules(prompts.map((n) => n.body), briefNow.claudeMd, ignoredRules ?? []) : []), [prompts, briefNow, ignoredRules]);
+  // Added in this session: the brief reads only the first 20 KB of CLAUDE.md, and the rules go at its end.
+  const [appended, setAppended] = useState<string[]>([]);
+  const rules = useMemo(() => (briefNow ? repeatedRules(prompts.map((n) => n.body), briefNow.claudeMd, [...(ignoredRules ?? []), ...appended]) : []), [prompts, briefNow, ignoredRules, appended]);
   const [rulesBusy, setRulesBusy] = useState(false);
   const addRules = async (list: RepeatedRule[]) => {
     const ok = await confirmDialog({
@@ -515,6 +535,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     setRulesBusy(true);
     try {
       await projectsApi.appendClaudeMd(serverId, path, list.map((r) => r.text));
+      setAppended((a) => [...a, ...list.map((r) => r.key)]);
       notify(list.length > 1 ? `${list.length} regole aggiunte a CLAUDE.md` : "Regola aggiunta a CLAUDE.md");
       brief.current = { at: 0, b: brief.current.b };
       await getBrief();
@@ -789,7 +810,9 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
               }}
               onDrop={(i) => setIssues((v) => v && v.filter((x) => x !== i))}
               onClose={() => {
+                issuesGen.current++;
                 issuesRun.current?.cancel();
+                setIssuesBusy(false);
                 setIssues(null);
               }}
             />
@@ -862,7 +885,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
                         </p>
                         {h.aggiunta && <p className="mt-1 font-mono text-[11px] text-zinc-500">+ {h.aggiunta}</p>}
                         <div className="mt-1 flex justify-end gap-1">
-                          <button className="btn px-1.5 py-0.5 text-xs" title={h.aggiunta ? "Aggiunge la riga in fondo al prompt" : "Aggiunge il suggerimento in fondo al prompt"} onClick={() => acceptHint(h)}>
+                          <button className="btn px-1.5 py-0.5 text-xs" title={h.aggiunta ? "Aggiunge la riga in fondo al prompt" : "Aggiunge il suggerimento in fondo al prompt"} disabled={!!review} onClick={() => acceptHint(h)}>
                             <Check className="size-3.5" /> Aggiungi
                           </button>
                           <button className="btn px-1.5 py-0.5 text-xs" title="Scarta: Claude non lo propone più per questo prompt" onClick={() => dismissHint(h)}>

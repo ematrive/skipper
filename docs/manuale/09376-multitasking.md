@@ -175,7 +175,7 @@ Un prompt che comincia con `!` o `/` viene incollato con uno spazio davanti, cos
 
 ### Cosa viene mandato a Claude
 
-A suggerimenti, Intervista, Sistema e Analizza vanno il testo del prompt, il nome del progetto, branch, file modificati, ultimi commit e il `CLAUDE.md` del progetto (fino a 20 KB), letti dal server di sviluppo. Valgono la [mascheratura dei dati personali](104-assistente.md#cosa-viene-mandato) e le altre regole dell'Assistente, con un'eccezione: **Sistema** manda il testo senza mascherarlo, perché la proposta prende il posto del prompt e i segnaposto della mascheratura ci finirebbero dentro (come per la correzione di una query). Le Regole ripetute e i modelli non usano Claude.
+A suggerimenti, Intervista, Sistema e Analizza vanno il testo del prompt, il nome del progetto, branch, file modificati, ultimi commit e il `CLAUDE.md` del progetto (fino a 20 KB), letti dal server di sviluppo. Valgono la [mascheratura dei dati personali](104-assistente.md#cosa-viene-mandato) e le altre regole dell'Assistente, con un'eccezione: **Sistema** manda tutto, prompt, stato git e `CLAUDE.md`, senza mascherarlo, perché la proposta prende il posto del prompt e i segnaposto della mascheratura ci finirebbero dentro (come per la correzione di una query). Le Regole ripetute e i modelli non usano Claude.
 
 ### I prompt in Note
 
