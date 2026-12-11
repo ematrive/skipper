@@ -1,6 +1,6 @@
 [package]
 name = "connector"
-version = "1.48.0"
+version = "1.48.1"
 description = "Desktop client for databases, Redis and remote servers over SSH tunnels"
 authors = ["Sintattica"]
 license = "MIT"

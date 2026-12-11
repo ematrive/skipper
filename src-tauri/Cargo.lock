@@ -955,7 +955,7 @@ checksum = "510ca239cf13b7f8d16a2b48f263de7b4f8c566f0af58d901031473c76afb1e3"
 
 [[package]]
 name = "connector"
-version = "1.48.0"
+version = "1.48.1"
 dependencies = [
  "ab_glyph",
  "aes-gcm",
