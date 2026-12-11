@@ -9,7 +9,7 @@ import { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
 import CodeMirror from "@uiw/react-codemirror";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Bell, BellOff, CalendarClock, Check, ChevronDown, History, ListTodo, NotebookPen, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Plus, Search, StickyNote, Tag, Trash2, Users, X } from "lucide-react";
+import { Bell, BellOff, CalendarClock, Check, ChevronDown, History, ListTodo, MessageSquareText, NotebookPen, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Plus, Search, StickyNote, Tag, Trash2, Users, X } from "lucide-react";
 import { usePaneSize } from "../../lib/colwidths";
 import { useWidth } from "../../lib/useWidth";
 import { confirmDialog } from "../../lib/dialog";
@@ -29,8 +29,10 @@ import { Markdown } from "../help/Markdown";
 import { HelpButton } from "../help/HelpButton";
 import { TagBar } from "./TagBar";
 import { useScrollSync } from "../../lib/scrollSync";
+import { openPrompt } from "../../lib/prompts";
 
-export const KIND_ICON = { note: StickyNote, todo: ListTodo, meeting: Users } as const;
+export const KIND_ICON = { note: StickyNote, todo: ListTodo, meeting: Users, prompt: MessageSquareText } as const;
+/** The kinds made and switched here; prompts are written in their project (lib/prompts.ts). */
 const KINDS: NoteKind[] = ["note", "todo", "meeting"];
 const SAVE_DELAY = 600;
 
@@ -150,6 +152,8 @@ export function NotesView() {
 
   const open = useCallback(
     (n: NoteItem | null, isNew = false) => {
+      // Never in this editor: in the «Prompt» of its project.
+      if (n?.kind === "prompt") return openPrompt(n);
       flush();
       if (n) knownNote(n);
       draftRef.current = n;
@@ -219,7 +223,7 @@ export function NotesView() {
     // Nothing chosen yet, or the open note was deleted: the first one shown.
     const cur = draftRef.current;
     if (!cur || (!fresh && !notes.some((x) => x.id === cur.id))) {
-      const first = filterNotes(notes, filter)[0];
+      const first = filterNotes(notes, filter).find((n) => n.kind !== "prompt");
       if (first ?? cur) open(first ?? null);
     }
   }, [loaded, notes, asked]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -249,9 +253,9 @@ export function NotesView() {
   const hidden = useMemo(() => hiddenDone(notes, filter), [notes, filter]);
   const tags = useMemo(() => tagCounts(notes), [notes]);
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: 0, note: 0, todo: 0, meeting: 0 };
+    const c: Record<string, number> = { all: 0, note: 0, todo: 0, meeting: 0, prompt: 0 };
     for (const n of notes)
-      if (!n.done) {
+      if (!n.done && n.kind !== "prompt") {
         c.all++;
         c[n.kind]++;
       }
@@ -462,7 +466,7 @@ export function NotesView() {
               )}
             </div>
             <div className="flex overflow-hidden rounded border border-zinc-300 text-xs dark:border-zinc-700">
-              {(["all", ...KINDS] as const).map((k) => (
+              {(["all", ...KINDS, ...(notes.some((n) => n.kind === "prompt") || filter.kind === "prompt" ? (["prompt"] as const) : [])] as const).map((k) => (
                 <button key={k} className={`flex-1 ${seg(filter.kind === k)}`} onClick={() => setF({ kind: k })} title={counts[k] ? `${counts[k]} da completare` : undefined}>
                   {k === "all" ? "Tutte" : KIND_PLURAL[k]}
                 </button>

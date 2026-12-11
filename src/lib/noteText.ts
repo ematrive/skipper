@@ -3,7 +3,8 @@
  * sorting, reminder times). No dependencies: the tests import it (scripts/tests/notes.test.ts).
  */
 
-export type NoteKind = "note" | "todo" | "meeting";
+/** `prompt`: a prompt for an AI agent, written in its Multitasking project (lib/prompts.ts). */
+export type NoteKind = "note" | "todo" | "meeting" | "prompt";
 
 export interface NoteItem {
   id: string;
@@ -22,14 +23,16 @@ export interface NoteItem {
   /** Meeting: date and time (local, `2026-11-21T09:30`) and who. */
   meetingAt: string | null;
   attendees: string[];
+  /** Prompt: id of its Multitasking project. */
+  project?: string | null;
   createdAt: string;
   updatedAt: string;
   /** Only in the answer of a save: the note had changed elsewhere meanwhile (the text overwritten is among its Versioni). */
   conflict?: boolean;
 }
 
-export const KIND_LABEL: Record<NoteKind, string> = { note: "Nota", todo: "Da fare", meeting: "Riunione" };
-export const KIND_PLURAL: Record<NoteKind, string> = { note: "Note", todo: "Da fare", meeting: "Riunioni" };
+export const KIND_LABEL: Record<NoteKind, string> = { note: "Nota", todo: "Da fare", meeting: "Riunione", prompt: "Prompt" };
+export const KIND_PLURAL: Record<NoteKind, string> = { note: "Note", todo: "Da fare", meeting: "Riunioni", prompt: "Prompt" };
 
 export function emptyNote(kind: NoteKind = "note"): NoteItem {
   return { id: "", kind, title: "", body: kind === "meeting" ? MEETING_TEMPLATE : kind === "todo" ? "- [ ] " : "", tags: [], pinned: false, done: false, doneAt: null, remindAt: null, reminded: false, meetingAt: null, attendees: [], createdAt: "", updatedAt: "" };

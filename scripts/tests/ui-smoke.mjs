@@ -1558,6 +1558,70 @@ await step("Richieste da helpdesk: pillola, «La prendo io» con l'indagine comp
   await dlg.locator('button[title="Chiudi"]').click();
   await p.evaluate(() => { window.__gmail = undefined; window.__mailClean = undefined; window.__hd = []; (window.__ev?.["helpdesk:changed"] || []).forEach((h) => window.__cbs?.[h]?.({ event: "helpdesk:changed", id: 1, payload: { new: [], taken: [] } })); });
 });
+await step("Prompt di un progetto: controlli, @file, suggerimenti, Intervista, invio solo con Claude Code in primo piano", async () => {
+  await p.evaluate(async () => {
+    const { setSetting } = await import("/src/lib/settings.ts");
+    setSetting("projectsView", true);
+    setSetting("projectsDevServer", "f1");
+    setSetting("aiConsent", true);
+    setSetting("promptHints", true);
+    window.__projects = [{ id: "p1", name: "Acme", kind: "cliente", devPath: "~/projects/acme", servers: [], active: false, openedAt: 0, notes: "" }];
+    const { openPromptsOf } = await import("/src/lib/prompts.ts");
+    openPromptsOf("p1");
+  });
+  await p.getByRole("button", { name: "Nuovo prompt" }).first().click({ timeout: 8000 });
+  const ed = p.locator(".cm-content:visible").first();
+  await ed.click();
+  // Enter goes on with the list by itself: the points after the first are typed without «- ».
+  await p.keyboard.type("- migliora la lista dei clienti\nquesto deve filtrare anche gli archiviati e ordinarli per data di creazione, e non usare jQuery per farlo nel codice nuovo\nvedi @src/Cl");
+  await p.locator(".cm-tooltip-autocomplete").getByText("src/ClientList.tsx").waitFor({ timeout: 3000 });
+  await p.keyboard.press("Enter");
+  await p.getByText("Parole vaghe", { exact: true }).waitFor({ timeout: 3000 });
+  await p.getByText("Come si verifica", { exact: true }).waitFor({ timeout: 3000 });
+  if (await p.getByText("File o punti del codice", { exact: true }).count()) throw new Error("il file citato con @ non conta");
+  await p.waitForFunction(() => document.querySelectorAll(".cm-lintRange-info").length >= 2, null, { timeout: 3000 }).catch(async () => {
+    throw new Error(`«questo» e «non usare» non sottolineati: ${await p.locator(".cm-lintRange-info").count()}`);
+  });
+  // Claude's suggestion, when typing stops (always Haiku).
+  const hint = p.getByText("Gli archiviati si vedono anche nella ricerca?", { exact: false });
+  await hint.waitFor({ timeout: 8000 });
+  const req = await p.evaluate(() => window.__aiRequests.filter((r) => r.task === "promptHints").at(-1));
+  if (req.model !== "haiku" || !req.context.includes("CLAUDE.md") || !req.context.includes("src/ClientList.tsx")) throw new Error("richiesta dei suggerimenti: " + JSON.stringify(req).slice(0, 200));
+  await p.getByRole("button", { name: "Aggiungi", exact: true }).first().click();
+  await ed.getByText("Gli archiviati compaiono anche nella ricerca", { exact: false }).waitFor({ timeout: 3000 });
+  // The Intervista: an option, then a written answer.
+  await p.getByRole("button", { name: "Intervista" }).click();
+  await p.getByText("Chi può vedere gli archiviati?").waitFor({ timeout: 5000 });
+  await p.getByRole("button", { name: "Solo gli admin" }).click();
+  await p.getByText("Come verifico che funziona?").waitFor({ timeout: 3000 });
+  await p.getByPlaceholder("La tua risposta", { exact: false }).fill("pnpm test e prova a mano");
+  await p.getByRole("button", { name: "Aggiungi", exact: true }).first().click();
+  await p.getByText("Domande finite", { exact: false }).waitFor({ timeout: 3000 });
+  await ed.getByText("Chi può vedere gli archiviati? Solo gli admin").waitFor({ timeout: 3000 });
+  // A shell in front: nothing pasted, the prompt in the clipboard.
+  await p.evaluate(() => { window.__activePane = { command: "zsh", inMode: false }; window.__typed = ""; });
+  await p.getByRole("button", { name: "Invia a Claude Code" }).click();
+  await p.getByText("non c'è Claude Code in primo piano", { exact: false }).first().waitFor({ timeout: 3000 });
+  await p.waitForTimeout(500);
+  if (await p.evaluate(() => window.__typed)) throw new Error("incollato in una shell");
+  // Claude Code in front: pasted into the project's tmux tab, the terminal in front.
+  await p.evaluate(() => { window.__activePane = undefined; });
+  await p.getByRole("button", { name: "Invia a Claude Code" }).click();
+  await p.waitForFunction(() => (window.__typed || "").includes("## Chiarimenti"), null, { timeout: 5000 });
+  const typed = await p.evaluate(() => window.__typed);
+  if (!typed.startsWith("- migliora la lista dei clienti")) throw new Error("testo incollato: " + typed.slice(0, 80));
+  if (await p.evaluate(() => window.__panesAsked) < 2) throw new Error("pane non controllato prima di incollare");
+  await p.getByText("Prompt incollato in Claude Code", { exact: false }).first().waitFor({ timeout: 3000 });
+  // A prompt is a note of kind «prompt» of its project; opened as ⌘K does, it comes back in its project, never in «Note».
+  const saved = await p.evaluate(() => (window.__notes ?? []).find((n) => n.kind === "prompt"));
+  if (!saved || saved.project !== "p1") throw new Error("prompt salvato: " + JSON.stringify(saved)?.slice(0, 120));
+  await p.getByRole("button", { name: "Note", exact: true }).first().click();
+  await p.getByRole("button", { name: "Invia a Claude Code" }).waitFor({ state: "hidden", timeout: 3000 });
+  await p.evaluate(async (id) => { const { openNotes } = await import("/src/lib/notes.ts"); openNotes({ select: id }); }, saved.id);
+  await p.getByRole("button", { name: "Invia a Claude Code" }).waitFor({ timeout: 5000 });
+  await p.locator(".cm-content:visible").getByText("Chi può vedere gli archiviati? Solo gli admin").first().waitFor({ timeout: 3000 });
+  await p.evaluate(async () => { const { setSetting } = await import("/src/lib/settings.ts"); setSetting("projectsView", false); window.__projects = []; });
+});
 await step("nessun errore nella pagina", async () => { if (errors.length) throw new Error(errors.slice(0, 5).join(" | ")); });
 await browser.close();
 await server.close();

@@ -83,6 +83,12 @@ export interface Settings {
   projectsDevServer: string;
   /** Opening a project types `claude` in its terminal, when Claude Code is not already there. */
   projectsClaude: boolean;
+  /** «Prompt» of a project: Claude's suggestions when typing stops. */
+  promptHints: boolean;
+  /** «Prompt»: local checks turned off (ids of lib/promptCheck.ts). */
+  promptChecksOff: string[];
+  /** «Prompt»: the git state added to the text sent to Claude Code. */
+  promptGit: boolean;
   // Assistente (Claude Code of this Mac)
   /** Buttons of the Assistente in Git, SQL, terminal, logs and the palette. */
   aiEnabled: boolean;
@@ -150,6 +156,9 @@ export const DEFAULTS: Settings = {
   projectsView: false,
   projectsDevServer: "",
   projectsClaude: true,
+  promptHints: true,
+  promptChecksOff: [],
+  promptGit: false,
   aiEnabled: true,
   aiModel: "sonnet",
   aiMask: true,

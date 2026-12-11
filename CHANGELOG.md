@@ -4,6 +4,10 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+### Aggiunto
+
+- **Prompt nei progetti di Multitasking**: nella linguetta di un progetto, accanto a Terminale tmux e File, **Prompt** aiuta a scrivere i prompt per Claude Code. Mentre scrivi, i **controlli** dicono cosa manca (come verificare il lavoro, i file coinvolti, l'obiettivo in apertura) e segnalano le parole vaghe, i punti che cominciano con «questo» e i divieti senza alternativa. Quando smetti di scrivere, Claude propone **suggerimenti** da aggiungere con un clic, tenendo conto di `CLAUDE.md`, branch e file modificati del progetto. L'**Intervista** ti fa poche domande sulle lacune e mette le risposte nel prompt, sotto «Chiarimenti». Con **@** citi i file del repository. **Invia a Claude Code** incolla il prompt nella sessione tmux del progetto senza premere Invio, solo dopo aver controllato che in primo piano ci sia davvero Claude Code. I prompt sono note di tipo **Prompt**: compaiono in Note e in ⌘K, ma si aprono sempre nel loro progetto.
+
 ## [1.48.1] - 2026-12-11
 
 ### Modificato

@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import type { NoteItem, NoteKind } from "./noteText";
 import { WINDOW_LABEL } from "./window";
+import { openPrompt } from "./prompts";
 
 export const notesApi = {
   list: () => invoke<NoteItem[]>("notes_list"),
@@ -92,6 +93,9 @@ let request: NotesRequest | null = null;
 
 /** Shows «Note», on a note or on a new one of that kind. */
 export function openNotes(r: NotesRequest = {}) {
+  // A prompt is written only in its project (lib/prompts.ts).
+  const p = r.select ? state.notes.find((n) => n.id === r.select && n.kind === "prompt") : undefined;
+  if (p) return openPrompt(p);
   request = r;
   window.dispatchEvent(new CustomEvent(NOTES_EVENT, { detail: r }));
 }

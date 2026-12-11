@@ -392,6 +392,115 @@ pub async fn projects_repos(state: State<'_, AppState>, server_id: String) -> Cm
     Ok(out.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| format!("~/{l}")).collect())
 }
 
+/// Runs `script` on the development server (this Mac when it is «Questo Mac»), returning stdout.
+async fn dev_run(state: &AppState, server_id: &str, script: &str) -> Result<String, crate::error::AppError> {
+    Ok(if crate::localenv::is_local(server_id) {
+        crate::localenv::run(script).await?.0
+    } else {
+        let (_, target) = state.ssh_target(server_id).await?;
+        state.ssh.get(&target).await?.exec(script).await?.stdout
+    })
+}
+
+/// Files listed by the editor of «Prompt» (`@` completion) at most.
+const MAX_FILES: usize = 20_000;
+/// CLAUDE.md sent as context of a prompt at most (bytes).
+const MAX_CLAUDE_MD: usize = 20_000;
+
+/// The files of a project's Git repository (tracked and new, without the ignored ones).
+pub fn files_script(path: &str) -> String {
+    format!("cd {} 2>/dev/null && git ls-files --cached --others --exclude-standard 2>/dev/null | head -{MAX_FILES}", quote_path(path))
+}
+
+/// Paths of the files of the project in `path` (relative to it), for `@` in «Prompt».
+#[tauri::command]
+pub async fn projects_files(state: State<'_, AppState>, server_id: String, path: String) -> CmdResult<Vec<String>> {
+    let out = dev_run(&state, &server_id, &files_script(&path)).await?;
+    Ok(out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
+}
+
+/// What a prompt's assistant knows of its project: Git state and the project's CLAUDE.md.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Brief {
+    pub branch: String,
+    /// `git status --short`, at most 60 lines.
+    pub status: String,
+    /// `git log -5 --oneline`.
+    pub log: String,
+    /// The project's CLAUDE.md, cut at about 20 KB ("" when missing).
+    pub claude_md: String,
+}
+
+pub fn brief_script(path: &str) -> String {
+    format!(
+        "cd {} 2>/dev/null || exit 0\n\
+         echo @@BRANCH; git rev-parse --abbrev-ref HEAD 2>/dev/null\n\
+         echo @@STATUS; git status --short 2>/dev/null | head -60\n\
+         echo @@LOG; git log -5 --oneline 2>/dev/null\n\
+         echo @@CLAUDE; head -c {MAX_CLAUDE_MD} CLAUDE.md 2>/dev/null\n",
+        quote_path(path)
+    )
+}
+
+pub fn parse_brief(out: &str) -> Brief {
+    let mut b = Brief::default();
+    let mut cur: Option<&mut String> = None;
+    for line in out.lines() {
+        match line {
+            "@@BRANCH" => cur = Some(&mut b.branch),
+            "@@STATUS" => cur = Some(&mut b.status),
+            "@@LOG" => cur = Some(&mut b.log),
+            "@@CLAUDE" => cur = Some(&mut b.claude_md),
+            _ => {
+                if let Some(c) = cur.as_deref_mut() {
+                    c.push_str(line);
+                    c.push('\n');
+                }
+            }
+        }
+    }
+    for f in [&mut b.branch, &mut b.status, &mut b.log, &mut b.claude_md] {
+        *f = f.trim_end().to_string();
+    }
+    b
+}
+
+/// Git state and CLAUDE.md of the project in `path`, as context of its prompts.
+#[tauri::command]
+pub async fn projects_brief(state: State<'_, AppState>, server_id: String, path: String) -> CmdResult<Brief> {
+    Ok(parse_brief(&dev_run(&state, &server_id, &brief_script(&path)).await?))
+}
+
+/// The active pane of a tmux session, read just before pasting a prompt into it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivePane {
+    /// `pane_current_command`: what runs in front in the pane.
+    pub command: String,
+    /// In copy mode (scrolling back): a paste would not reach the program.
+    pub in_mode: bool,
+}
+
+pub fn pane_script(session: &str) -> String {
+    format!("tmux display-message -p -t {} '#{{pane_current_command}}\t#{{pane_in_mode}}' 2>/dev/null", shell_quote(&format!("={session}:")))
+}
+
+pub fn parse_pane(out: &str) -> Option<ActivePane> {
+    let line = out.lines().map(str::trim_end).find(|l| !l.is_empty())?;
+    let (command, mode) = line.split_once('\t').unwrap_or((line, "0"));
+    Some(ActivePane { command: command.trim().to_string(), in_mode: mode.trim() == "1" })
+}
+
+/// What runs in the active pane of tmux session `session` now (None: no such session).
+#[tauri::command]
+pub async fn projects_active_pane(state: State<'_, AppState>, server_id: String, session: String) -> CmdResult<Option<ActivePane>> {
+    if !crate::term::valid_tmux_name(&session) {
+        return Err(crate::error::AppError::other("sessione tmux non valida"));
+    }
+    Ok(parse_pane(&dev_run(&state, &server_id, &pane_script(&session)).await?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,6 +522,20 @@ mod tests {
         assert_eq!(quote_path("/srv/x'y"), shell_quote("/srv/x'y"));
         let s = status_script(&["~/projects/x".into()]);
         assert!(s.contains("d=\"$HOME\"/'projects/x';") && s.contains("@@REPO"));
+    }
+
+    #[test]
+    fn prompt_context_scripts() {
+        assert!(files_script("~/projects/a b").starts_with("cd \"$HOME\"/'projects/a b' 2>/dev/null && git ls-files"));
+        assert!(brief_script("/srv/x'y").starts_with(&format!("cd {} 2>/dev/null || exit 0", shell_quote("/srv/x'y"))));
+        let b = parse_brief("@@BRANCH\nmain\n@@STATUS\n M src/a.ts\n?? b.rs\n@@LOG\nabc Uno\n@@CLAUDE\n# Regole\n\n- una\n");
+        assert_eq!((b.branch.as_str(), b.status.as_str(), b.log.as_str()), ("main", " M src/a.ts\n?? b.rs", "abc Uno"));
+        assert_eq!(b.claude_md, "# Regole\n\n- una");
+        assert_eq!(parse_brief(""), Brief::default(), "no folder: nothing");
+        assert_eq!(pane_script("progetto-a'b"), "tmux display-message -p -t '=progetto-a'\\''b:' '#{pane_current_command}\t#{pane_in_mode}' 2>/dev/null");
+        assert_eq!(parse_pane("claude\t0\n"), Some(ActivePane { command: "claude".into(), in_mode: false }));
+        assert_eq!(parse_pane("zsh\t1"), Some(ActivePane { command: "zsh".into(), in_mode: true }));
+        assert_eq!(parse_pane(""), None);
     }
 
     #[test]

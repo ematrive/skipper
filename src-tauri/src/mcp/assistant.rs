@@ -192,7 +192,7 @@ pub fn definitions() -> Vec<Value> {
             "description": "Searches the user's notes in Skipper («Note»: notes, to-dos, meeting minutes, kept on this Mac). Without `query` lists the most recent. Returns id, kind, title, tags, open tasks, reminder and a snippet, plus `now` (this Mac's local time, for reminders).",
             "inputSchema": { "type": "object", "properties": {
                 "query": { "type": "string", "description": "Words to find in title, tags and text." },
-                "kind": { "type": "string", "enum": ["note", "todo", "meeting"] },
+                "kind": { "type": "string", "enum": ["note", "todo", "meeting", "prompt"], "description": "prompt: prompts for AI agents written in a Multitasking project." },
                 "open_only": { "type": "boolean", "description": "Only notes not marked done." }
             }, "required": [], "additionalProperties": false },
             "annotations": ro,

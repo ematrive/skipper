@@ -32,6 +32,7 @@ La prima volta Skipper chiede conferma e spiega cosa viene mandato. Ogni richies
 - nella chat, quello che Claude legge con gli strumenti (vedi [Chat](#chat)): i dati personali tornano mascherati come per gli agenti;
 - per gli specchietti delle [Notizie](09375-notizie.md#specchietti-di-claude) e per **Per rilevanza**, titoli, abstract, testate e link delle notizie e quello che hai scritto in **Cosa ti interessa**; per **Riassumi in italiano**, il testo dell'articolo (o titolo e abstract); per [Ripulisci](09375-notizie.md#ripulisci-con-claude), titolo e testo dell'articolo (anche da solo, a ogni articolo aperto, se scegli «sempre»). Lo [specchietto del mattino](09375-notizie.md#specchietto-del-mattino), se lo accendi, manda le stesse cose da solo, all'ora scelta;
 - per le query, il tipo di database, le tabelle con le loro colonne, la query e l'errore o il piano, mai le righe delle tabelle.
+- per i suggerimenti e l'Intervista dei [Prompt](09376-multitasking.md#prompt), il testo del prompt e, del progetto, nome, branch, file modificati, ultimi commit e `CLAUDE.md`.
 
 Alcune protezioni sono sempre attive:
 

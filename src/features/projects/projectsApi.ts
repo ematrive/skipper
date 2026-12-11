@@ -1,6 +1,7 @@
 /** «Multitasking»: the personal list of projects and the state of the development server (backend: src-tauri/src/projects.rs). */
 import { invoke } from "@tauri-apps/api/core";
 import type { Project, DevStatus } from "../../lib/projects";
+import type { Brief } from "../../lib/promptAi";
 
 export const projectsApi = {
   list: () => invoke<Project[]>("projects_list"),
@@ -13,4 +14,10 @@ export const projectsApi = {
   claudeStop: (serverId: string, pid: number) => invoke<void>("projects_claude_stop", { serverId, pid }),
   /** Git repositories under ~/projects of the server («~/…»), for the folder of a project. */
   repos: (serverId: string) => invoke<string[]>("projects_repos", { serverId }),
+  /** Files of the project's repository (relative paths), for `@` in «Prompt». */
+  files: (serverId: string, path: string) => invoke<string[]>("projects_files", { serverId, path }),
+  /** Branch, changes, last commits and CLAUDE.md of the project, as context of its prompts. */
+  brief: (serverId: string, path: string) => invoke<Brief>("projects_brief", { serverId, path }),
+  /** What runs in front in tmux session `session` now (null: no such session). */
+  activePane: (serverId: string, session: string) => invoke<{ command: string; inMode: boolean } | null>("projects_active_pane", { serverId, session }),
 };

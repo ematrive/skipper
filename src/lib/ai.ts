@@ -24,6 +24,8 @@ export type AiTask =
   | "newsDigest"
   | "newsArticle"
   | "newsRank"
+  | "promptHints"
+  | "promptInterview"
   | "ask";
 
 type AiEvent = { event: "delta"; text: string } | { event: "done"; text: string; costUsd: number | null; ms: number } | { event: "failed"; message: string };
@@ -40,6 +42,8 @@ export interface AiAskOptions {
   truncated?: boolean;
   /** The answer so far, at every new piece. */
   onText?: (text: string) => void;
+  /** Instead of the model of Impostazioni → Assistente (the suggestions of «Prompt»: always `haiku`). */
+  model?: "haiku" | "sonnet" | "opus";
 }
 
 /** Asks Claude Code; the first time it explains what is sent where. */
@@ -63,7 +67,7 @@ export function aiAsk(task: AiTask, context: string, opts: AiAskOptions = {}): A
           resolve(t);
         } else reject(new Error(e.message));
       };
-      invoke("ai_ask", { jobId, request: { task, context, question: opts.question ?? null, model: s.aiModel, mask: s.aiMask, truncated: !!opts.truncated }, channel }).catch((e) => reject(new Error(toAppError(e).message)));
+      invoke("ai_ask", { jobId, request: { task, context, question: opts.question ?? null, model: opts.model ?? s.aiModel, mask: s.aiMask, truncated: !!opts.truncated }, channel }).catch((e) => reject(new Error(toAppError(e).message)));
     });
   })();
   return {

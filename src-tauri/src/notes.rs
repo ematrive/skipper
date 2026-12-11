@@ -15,7 +15,8 @@ use crate::error::{AppError, CmdResult};
 use crate::manager::AppState;
 use crate::store::Store;
 
-pub const KINDS: &[&str] = &["note", "todo", "meeting"];
+/// `prompt`: a prompt for an AI agent, written in its Multitasking project (`project`).
+pub const KINDS: &[&str] = &["note", "todo", "meeting", "prompt"];
 /// Longest text of a note (a pasted log stays out).
 const MAX_BODY: usize = 1_000_000;
 
@@ -42,6 +43,9 @@ pub struct Note {
     /// Meeting: when (RFC 3339 or a date) and who.
     pub meeting_at: Option<String>,
     pub attendees: Vec<String>,
+    /// Prompt: id of its Multitasking project (where it is written; kept in `data`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     pub created_at: String,
     /// Milliseconds (older notes: seconds). Sent back by the interface as the text its change is
     /// based on: an older one than stored means another window (or the Assistente) saved meanwhile.
@@ -108,7 +112,7 @@ pub fn clean(mut n: Note) -> Result<Note> {
         n.kind = "note".into();
     }
     if !KINDS.contains(&n.kind.as_str()) {
-        bail!("tipo di nota sconosciuto: «{}» (note, todo, meeting)", n.kind);
+        bail!("tipo di nota sconosciuto: «{}» (note, todo, meeting, prompt)", n.kind);
     }
     if n.body.len() > MAX_BODY {
         bail!("nota troppo lunga ({} KB, al massimo {} KB)", n.body.len() / 1024, MAX_BODY / 1024);
@@ -127,6 +131,7 @@ pub fn clean(mut n: Note) -> Result<Note> {
     };
     n.attendees = n.attendees.iter().map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect();
     n.meeting_at = n.meeting_at.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    n.project = n.project.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     Ok(n)
 }
 
@@ -406,6 +411,7 @@ async fn remind(app: &AppHandle) -> Result<()> {
         let head = match n.kind.as_str() {
             "todo" => "Da fare",
             "meeting" => "Riunione",
+            "prompt" => "Prompt",
             _ => "Promemoria",
         };
         crate::monitor::notify(app, head, &title);
@@ -452,6 +458,9 @@ mod tests {
         s.delete_note(&n.id).await.unwrap();
         assert_eq!(s.list_notes().await.unwrap().len(), 1);
         assert!(s.save_note(Note { kind: "boh".into(), ..Default::default() }).await.is_err());
+        let p = s.save_note(Note { kind: "prompt".into(), project: Some(" p1 ".into()), body: "Aggiungi il filtro".into(), ..Default::default() }).await.unwrap();
+        assert_eq!(s.get_note(&p.id).await.unwrap().unwrap().project.as_deref(), Some("p1"), "the project is kept in data");
+        assert!(s.save_note(Note { kind: "prompt".into(), project: Some(" ".into()), ..Default::default() }).await.unwrap().project.is_none());
         assert!(s.save_note(Note { remind_at: Some("domani".into()), ..Default::default() }).await.is_err());
     }
 

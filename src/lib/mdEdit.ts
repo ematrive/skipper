@@ -134,8 +134,12 @@ const wikiHighlight = ViewPlugin.fromClass(
 
 const run = (spec: (s: EditorState) => TransactionSpec) => (view: EditorView) => (view.dispatch(view.state.update(spec(view.state))), true);
 
-/** Everything above, for the editor of the Note. `titles`: the notes' titles (read when `[[` is typed). */
-export function markdownEditing(titles: () => string[]): Extension {
+/**
+ * Everything above, for the editor of the Note. `titles`: the notes' titles (read when `[[` is typed).
+ * `sources`: more completions (the `@` files of «Prompt»), in the same autocompletion (CodeMirror
+ * refuses two `override` lists).
+ */
+export function markdownEditing(titles: () => string[], sources: CompletionSource[] = []): Extension {
   return [
     Prec.high(
       keymap.of([
@@ -156,7 +160,7 @@ export function markdownEditing(titles: () => string[]): Extension {
         return true;
       },
     }),
-    autocompletion({ override: [wikiSource(titles)], icons: false }),
+    autocompletion({ override: [wikiSource(titles), ...sources], icons: false }),
     wikiHighlight,
     EditorView.baseTheme({
       ".cm-wikilink": { color: "#0284c7", textDecoration: "underline", textDecorationColor: "#0284c766", textUnderlineOffset: "2px" },

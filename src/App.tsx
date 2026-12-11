@@ -18,6 +18,7 @@ import { NAV_EVENT, navigate, OPEN_TOOL_EVENT, takeNav, type NavRequest } from "
 import { alertBoards, BOARD_SIDE_EVENT, boardIdOf, boardPane, BOARD_PREFIX, openBoard, useBoardAlerts, useBoards } from "./lib/boards";
 import { PW_EVENT } from "./lib/passwords";
 import { NOTES_EVENT, openNotes } from "./lib/notes";
+import { PROMPT_EVENT } from "./lib/prompts";
 import { openHelp, showTour } from "./lib/help";
 import { diagApi } from "./lib/diaglog";
 import { setTheme } from "./lib/theme";
@@ -159,6 +160,9 @@ export default function App() {
     window.addEventListener(MULTICMD_EVENT, onMulti);
     const onNotes = () => showToolRef.current("notes");
     window.addEventListener(NOTES_EVENT, onNotes);
+    // A prompt opened from «Note» or ⌘K: written in its project, in «Multitasking».
+    const onPrompt = () => showToolRef.current("projects");
+    window.addEventListener(PROMPT_EVENT, onPrompt);
     const onTool = (e: Event) => showToolRef.current((e as CustomEvent<Tool>).detail);
     window.addEventListener(OPEN_TOOL_EVENT, onTool);
     return () => {
@@ -167,6 +171,7 @@ export default function App() {
       window.removeEventListener(PROCEDURES_EVENT, onProc);
       window.removeEventListener(MULTICMD_EVENT, onMulti);
       window.removeEventListener(NOTES_EVENT, onNotes);
+      window.removeEventListener(PROMPT_EVENT, onPrompt);
       window.removeEventListener(OPEN_TOOL_EVENT, onTool);
     };
   }, [toggleSidebar]);

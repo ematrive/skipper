@@ -53,7 +53,7 @@ In fondo alla griglia, **Altre sessioni sul server di sviluppo** elenca le sessi
 Il clic sulla scheda apre il progetto in una **linguetta sua** dentro la pagina, accanto a **Progetti**. Ogni progetto su cui lavori ha la sua linguetta e dentro c'è solo quello che è suo, così i progetti non si mescolano:
 
 - a sinistra, una colonna con nome, tipo, cartella, branch e file modificati, le sessioni tmux e i Claude Code del progetto, i suoi server e le note per intero. La colonna si allarga trascinandone il bordo;
-- a destra, **Terminale tmux** e **File** del server di sviluppo, e un pulsante per ogni **server del progetto**.
+- a destra, **Terminale tmux** e **File** del server di sviluppo, i **[Prompt](#prompt)** per Claude Code e un pulsante per ogni **server del progetto**.
 
 **Terminale tmux** è sempre una sessione tmux, mai una shell semplice: la sessione `progetto-<nome>`, nella cartella del progetto. Se non c'è Skipper la crea. Se il progetto ha già una sessione aperta, Skipper mostra quella e non ne crea una seconda. La sessione sopravvive alla chiusura della linguetta e di Skipper, per questo la scheda del progetto la segnala con l'etichetta **tmux**. Il terminale ha le sue schede, una per sessione, come il Terminale del server di sviluppo.
 
@@ -88,6 +88,60 @@ Le sessioni che non sono di nessun progetto si aprono nella linguetta **Altre se
 Il terminale delle linguette è separato dal Terminale del server di sviluppo: le schede che hai salvato lì non cambiano.
 
 Le linguette restano aperte, con terminali, file e server, anche se passi a un'altra pagina di Skipper e poi torni. Si perdono solo chiudendo Skipper: le sessioni tmux restano e si riaprono con un clic sulla scheda.
+
+## Prompt
+
+**Prompt**, accanto a **Terminale tmux** e **File** nella linguetta del progetto, serve a scrivere i prompt per il Claude Code del progetto senza dimenticare niente. Butti giù le idee come vengono, anche a punti; Skipper ti dice cosa manca, Claude ti fa le domande giuste e alla fine il prompt va nel terminale del progetto.
+
+A sinistra ci sono i prompt del progetto, dal più recente, e **Nuovo prompt**. Al centro il testo, in Markdown, con il titolo sopra (se lo lasci vuoto vale la prima riga). Ogni modifica si salva da sola, come nelle [Note](0937-note.md). A destra c'è la colonna dei suggerimenti. Elenco e colonna si allargano trascinandone il bordo.
+
+Scrivendo **@** compaiono i file del repository del progetto: scegline uno per citarlo con il suo percorso, così Claude Code non deve cercarlo.
+
+### Controlli
+
+Mentre scrivi, senza Claude e senza attese, **Controlli** dice cosa manca:
+
+- **Come si verifica**: nessun test, comando o controllo per capire che il lavoro è fatto;
+- **File o punti del codice**: nessun file, percorso o codice citato;
+- **Obiettivo in apertura**: un prompt lungo che non dice subito cosa vuoi;
+- **Parole vaghe**: «migliora», «come prima», «ecc.», «sistema» all'inizio di un punto…
+
+Due casi sono sottolineati direttamente nel testo: un punto che comincia con «questo» o «quello», che letto da solo non si capisce a cosa si riferisca, e un divieto come «non usare X» senza dire cosa usare invece.
+
+I primi tre compaiono solo quando il prompt supera una quindicina di parole. L'ingranaggio accanto a **Controlli** spegne quelli che non ti servono.
+
+### Suggerimenti di Claude
+
+Quando smetti di scrivere per un paio di secondi, Claude (sempre **Haiku**, il modello più veloce) rilegge il prompt con il contesto del progetto e propone al massimo quattro **suggerimenti**: domande, informazioni che mancano, rischi, richieste in contraddizione tra loro o con il `CLAUDE.md` del progetto.
+
+- **Aggiungi** mette in fondo al prompt la riga proposta. Le parti tra `<…>` sono da completare: le sai solo tu.
+- La ✕ lo scarta, e Claude non lo propone più per quel prompt.
+
+Claude non viene richiamato per una correzione di poche lettere, ma solo quando il testo è cambiato davvero. La freccia circolare chiede subito, la casella **attivi** spegne i suggerimenti. Servono l'[Assistente](104-assistente.md) acceso e il consenso: la prima volta la colonna lo chiede con un pulsante, invece di interromperti mentre scrivi.
+
+### Intervista
+
+**Intervista** è il modo più rapido per non lasciare fuori niente. Claude legge il prompt e ti fa da 3 a 5 domande sulle lacune: il risultato atteso, come si verifica, cosa resta fuori, i casi limite, i dati che servono.
+
+Le domande arrivano una alla volta. Rispondi scegliendo una delle opzioni proposte o scrivendo (<kbd>⌘</kbd> <kbd>↩</kbd> per aggiungere la risposta), oppure premi **Salta**. Ogni risposta finisce in fondo al prompt, sotto il titolo **Chiarimenti**: il testo che hai scritto non viene mai riscritto. Finite le domande, **Altre domande** chiede di nuovo sul prompt aggiornato, senza ripetere quelle già fatte.
+
+L'Intervista usa il modello scelto in **Impostazioni → Assistente**.
+
+### Inviare il prompt
+
+**Invia a Claude Code** incolla il prompt nella sessione tmux del progetto e ti porta al terminale. **Invio non viene premuto**: rileggi il prompt in Claude Code e lo mandi tu. Se il progetto ha più sessioni, accanto al pulsante scegli quella giusta; vengono prima quelle con Claude Code.
+
+Subito prima di incollare, Skipper controlla che in primo piano nella sessione ci sia davvero Claude Code. Se c'è una shell o un altro programma non incolla, perché in una shell le righe del prompt potrebbero partire come comandi una per una, e mette il prompt negli appunti. Se la sessione è in modalità scorrimento, chiede di uscirne con <kbd>q</kbd>.
+
+**Copia** mette il prompt negli appunti. **Includi stato git** aggiunge in fondo al testo inviato o copiato il branch, i file modificati e gli ultimi commit.
+
+### Cosa viene mandato a Claude
+
+Ai suggerimenti e all'Intervista vanno il testo del prompt, il nome del progetto, branch, file modificati, ultimi commit e il `CLAUDE.md` del progetto (fino a 20 KB), letti dal server di sviluppo. Valgono la [mascheratura dei dati personali](104-assistente.md#cosa-viene-mandato) e le altre regole dell'Assistente.
+
+### I prompt in Note
+
+I prompt sono note di tipo **Prompt**: li trovi in [Note](0937-note.md#tipi-di-nota) sotto il filtro **Prompt**, nella ricerca di ⌘K e nelle Versioni. Si scrivono però solo qui: aprirne uno da Note o da ⌘K porta alla linguetta del progetto, su **Prompt**. Così lo stesso testo non è mai aperto in due editor che salvano da soli.
 
 ## Chiudere le sessioni
 

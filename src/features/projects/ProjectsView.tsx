@@ -12,9 +12,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Bot, FolderGit2, FolderOpen, GitBranch, LayoutGrid, Pencil, Plus, RefreshCw, Search, Server, SquareTerminal, Star, Trash2, X } from "lucide-react";
+import { Bot, FolderGit2, FolderOpen, GitBranch, LayoutGrid, MessageSquareText, Pencil, Plus, RefreshCw, Search, Server, SquareTerminal, Star, Trash2, X } from "lucide-react";
 import { api, errMsg, RESOURCES_CLOSED, serverConn, type ConnectionConfig, type ServerConfig } from "../../lib/api";
 import { confirmDialog } from "../../lib/dialog";
+import { notify } from "../../lib/notify";
 import { ActiveContext, PaneContext, useActive } from "../../lib/active";
 import { usePaneSize } from "../../lib/colwidths";
 import { navigate, openTool, setNavInterceptor, type NavRequest } from "../../lib/nav";
@@ -27,6 +28,8 @@ import { FileBrowser, TerminalWorkspace } from "../views";
 import { HelpButton } from "../help/HelpButton";
 import { ServerWorkspace, type Section } from "../servers/ServerWorkspace";
 import { projectsApi } from "./projectsApi";
+import { PromptsPane } from "../prompts/PromptsPane";
+import { PROMPT_EVENT, takePromptRequest, type PromptRequest } from "../../lib/prompts";
 
 /** Seconds between two reads of the development server while the page is shown. */
 const REFRESH_S = 30;
@@ -69,6 +72,8 @@ export function ProjectsView(editing: Editing) {
   const [fileReqs, setFileReqs] = useState<Record<string, { path: string; n: number }>>({});
   const [resReqs, setResReqs] = useState<Record<string, { id: string; n: number }>>({});
   const setSub = (id: string, s: string) => setSubs((v) => ({ ...v, [id]: s }));
+  // The prompt asked to each project's «Prompt» (from «Note» or ⌘K).
+  const [promptSel, setPromptSel] = useState<Record<string, { id?: string; n: number }>>({});
 
   const devServer = servers.find((s) => s.id === dev) ?? null;
   const devConn = useMemo(() => (devServer?.ssh ? serverConn(devServer) : null), [devServer]);
@@ -618,6 +623,22 @@ export function ProjectsView(editing: Editing) {
     return () => setNavInterceptor(null);
   }, [active]);
 
+  // A prompt opened from «Note» or ⌘K (lib/prompts.ts): its project's tab, on «Prompt».
+  const [promptAsk, setPromptAsk] = useState<PromptRequest | null>(() => takePromptRequest());
+  useEffect(() => {
+    const on = () => setPromptAsk(takePromptRequest());
+    window.addEventListener(PROMPT_EVENT, on);
+    return () => window.removeEventListener(PROMPT_EVENT, on);
+  }, []);
+  useEffect(() => {
+    if (!promptAsk || !devConn || !projects.length) return;
+    setPromptAsk(null);
+    const c = projects.find((p) => p.id === promptAsk.project);
+    if (!c) return notify("Il progetto di questo prompt non c'è più in Multitasking", "warn");
+    openProject(c, undefined, "prompt");
+    setPromptSel((v) => ({ ...v, [c.id]: { id: promptAsk.select, n: Date.now() } }));
+  }, [promptAsk, devConn, projects]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const tab = (id: string, label: React.ReactNode, title?: string, onClose?: () => void) => (
     <div key={id} className={`flex items-center rounded-t-md border-x border-t text-sm ${front === id ? "border-zinc-200 bg-white font-medium dark:border-zinc-800 dark:bg-zinc-950" : "border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"}`}>
       <button className="flex items-center gap-1.5 px-3 py-1" onClick={() => setCur(id)}>
@@ -739,6 +760,20 @@ export function ProjectsView(editing: Editing) {
                   onSub={(s) => setSub(id, s)}
                   servers={c ? c.servers.flatMap((sid) => servers.filter((s) => s.id === sid)) : []}
                   server={(s) => <ProjectServer server={s} pane={paneOf(id, s.id)} conns={conns} goto={resReqs[paneOf(id, s.id)] ?? null} editing={editing} onChanged={() => (editing.onChanged(), void loadLists())} />}
+                  prompts={
+                    c && dev ? (
+                      <PromptsPane
+                        project={c}
+                        serverId={dev}
+                        sessions={workOf(c, projects, st).sessions}
+                        select={promptSel[id] ?? null}
+                        onSend={(session, text) => {
+                          setReqs((v) => ({ ...v, [id]: { n: Date.now(), tmux: session, paste: text } }));
+                          setSub(id, "terminal");
+                        }}
+                      />
+                    ) : null
+                  }
                 />
               </div>
             );
@@ -755,10 +790,10 @@ export function ProjectsView(editing: Editing) {
  * mounted at their first use and then kept. Each tab has its own, so the projects never mix.
  * `secondary`: the saved tabs of the development server's own Terminale are not touched.
  */
-function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, servers, server }: { conn: ConnectionConfig; visible: boolean; req: TermRequest | null; path: string | null; filesReq: { path: string; n: number } | null; side: React.ReactNode; sub: string; onSub: (s: string) => void; servers: ServerConfig[]; server: (s: ServerConfig) => React.ReactNode }) {
+function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, servers, server, prompts }: { conn: ConnectionConfig; visible: boolean; req: TermRequest | null; path: string | null; filesReq: { path: string; n: number } | null; side: React.ReactNode; sub: string; onSub: (s: string) => void; servers: ServerConfig[]; server: (s: ServerConfig) => React.ReactNode; /** «Prompt» (a project's tab, not the other sessions'). */ prompts: React.ReactNode }) {
   const pane = usePaneSize("projectSide", { def: 320, min: 220, max: 640 });
   // A server removed from the project (or deleted): back to the terminal.
-  const shown = sub === "terminal" || sub === "files" || servers.some((s) => s.id === sub) ? sub : "terminal";
+  const shown = sub === "terminal" || sub === "files" || (sub === "prompt" && prompts) || servers.some((s) => s.id === sub) ? sub : "terminal";
   const [seen, setSeen] = useState<string[]>([]);
   useEffect(() => setSeen((v) => (v.includes(shown) ? v : [...v, shown])), [shown]);
   // The folder of the files: the one asked («Mostra nei File»), else the project's when first shown.
@@ -802,6 +837,14 @@ function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, ser
             `I file del progetto su ${conn.name}`,
             !goto && !path,
           )}
+          {prompts &&
+            subTab(
+              "prompt",
+              <>
+                <MessageSquareText className="size-3.5" /> Prompt
+              </>,
+              "I prompt per Claude Code di questo progetto: controlli, suggerimenti, Intervista e invio alla sessione tmux",
+            )}
           {servers.length > 0 && <span className="mx-1 h-4 border-l border-zinc-300 dark:border-zinc-700" />}
           {servers.map((s) =>
             subTab(
@@ -817,6 +860,7 @@ function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, ser
         <div className="relative min-h-0 flex-1">
           {layer("terminal", <TerminalWorkspace conn={conn} request={req} secondary />)}
           {goto && seen.includes("files") && layer("files", <FileBrowser fsId={conn.id} conn={conn} goto={goto} />)}
+          {prompts && seen.includes("prompt") && layer("prompt", prompts)}
           {servers.filter((s) => seen.includes(s.id)).map((s) => layer(s.id, server(s)))}
         </div>
       </div>

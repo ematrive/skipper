@@ -82,6 +82,12 @@ export interface TermRequest {
   title?: string;
   /** The tab of this tmux session: shown if open, else attached (created in `cwd` if missing) and `command` run in it. */
   tmux?: string;
+  /**
+   * With `tmux`: text pasted into that session's tab, never with Enter («Prompt» of «Multitasking»,
+   * which checked just before that Claude Code is in front in the session). A bracketed paste when
+   * the program asked for it, so its lines don't run one by one.
+   */
+  paste?: string;
 }
 
 const TABS_KEY = TERM_TABS_KEY;
@@ -244,6 +250,7 @@ export function TerminalWorkspace({ conn, request, agents = false, brave = false
       setTabs((ts) => [...ts, t]);
       // Into the focused pane.
       setSlots((cur) => place(cur, t.id, focusSlotRef.current));
+      return t.id;
     },
     [ensureAllowed, useTmux], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -302,6 +309,24 @@ export function TerminalWorkspace({ conn, request, agents = false, brave = false
       // «Multitasking»: the project's session, one tab only. `command` (Claude Code) is typed
       // only into a tab opened now: whoever asks knows the session is at its prompt.
       const open = tabsRef.current.find((t) => t.tmux === request.tmux);
+      if (request.paste) {
+        const text = request.paste;
+        if (open) {
+          showTab(open.id);
+          setTimeout(() => apis.current.get(open.id)?.paste(text), 50);
+          return;
+        }
+        // Attached now: pasted once its terminal is open and tmux has drawn the screen.
+        void (async () => {
+          const id = await openTab(undefined, undefined, request.tmux);
+          for (let i = 0; i < 50 && id && !apis.current.get(id)?.alive(); i++) await new Promise((r) => setTimeout(r, 100));
+          await new Promise((r) => setTimeout(r, 800));
+          const api = id ? apis.current.get(id) : undefined;
+          if (api?.alive()) api.paste(text);
+          else notify("Il terminale del progetto non si è aperto: il prompt non è stato incollato", "err");
+        })();
+        return;
+      }
       if (open) showTab(open.id);
       else void openTab(request.cwd, request.command ? `${request.command}\r` : undefined, request.tmux);
       return;

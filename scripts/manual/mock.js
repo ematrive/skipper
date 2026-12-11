@@ -831,6 +831,8 @@
           };
           answers.newsDigest = "## In evidenza\n\n- **Le banche trascinano Piazza Affari**: il FTSE MIB chiude in rialzo, con i titoli bancari in testa dopo i conti trimestrali. [Mercati Oggi](https://example.com/n1)\n- **Tassi fermi**: la banca centrale lascia i tassi invariati e rimanda ogni decisione a gennaio. [Finanza24](https://example.com/n2)\n- **Energia in calo**: il prezzo del gas scende ai minimi del mese e pesa sui titoli delle utility. [Mercati Oggi](https://example.com/n3)\n\n### Titoli italiani\n\n- Due società industriali alzano le stime per il 2027. [Finanza24](https://example.com/n4)\n\n### Mercati esteri\n\n- Wall Street apre poco mossa in attesa dei dati sul lavoro. [World Markets](https://example.com/n5)";
           answers.newsArticle = "L'articolo racconta la seduta di ieri a Piazza Affari: il FTSE MIB ha chiuso in rialzo dell'1,2%, trainato dalle banche dopo i conti del trimestre.\n\n- Le utility hanno perso terreno con il calo del prezzo del gas.\n- Gli analisti citati si aspettano volatilità fino alla riunione della banca centrale.";
+          answers.promptHints = JSON.stringify({ suggerimenti: [{ tipo: "domanda", testo: "Gli archiviati si vedono anche nella ricerca?", aggiunta: "Gli archiviati compaiono anche nella ricerca: <sì/no>." }] });
+          answers.promptInterview = JSON.stringify({ domande: [{ domanda: "Chi può vedere gli archiviati?", perche: "permessi", opzioni: ["Tutti", "Solo gli admin"] }, { domanda: "Come verifico che funziona?", perche: "verifica", opzioni: [] }] });
           answers.ask = "La query conta i job in coda per ogni coda. Per vedere anche quelli falliti:\n\n```sql\nSELECT queue, COUNT(*) FROM failed_jobs GROUP BY queue;\n```";
           window.__aiRequests = [...(window.__aiRequests || []), a.request];
           const text = answers[a.request.task] ?? "Risposta di prova dell'Assistente.";
@@ -841,6 +843,22 @@
         }
         case "git_run": return { ok: true, output: "", needsTerminal: false, noIdentity: false, command: "" };
         case "tmux_sessions": return { installed: true, sessions: [...new Set(Object.values(window.__tmuxOpen || {}))].map((name) => ({ name, windows: 1, attached: 1, activity: 1762430000 })).concat([{ name: "deploy-notturno", windows: 3, attached: 0, activity: 1762420000 }]) };
+        // «Multitasking»: a project only when a test sets window.__projects (keeps the manual unchanged).
+        case "projects_list": return (window.__projects ?? []).map((x) => ({ ...x }));
+        case "projects_save": { const c = { ...a.project, id: a.project.id || "p-" + Math.random().toString(36).slice(2, 8) }; window.__projects = [...(window.__projects ?? []).filter((x) => x.id !== c.id), c]; return c; }
+        case "projects_repos": return ["~/projects/acme"];
+        case "projects_status": {
+          const now = Math.floor(Date.now() / 1000);
+          const abs = "/home/deploy/projects/acme";
+          if (!(window.__projects ?? []).length) return { now, tmux: true, panes: [], claude: [], repos: [] };
+          return { now, tmux: true, panes: [{ session: "progetto-acme", attached: 1, activity: now - 5, pid: 100, path: abs, command: "claude" }],
+            claude: [{ pid: 101, elapsed: 600, cwd: abs, session: "progetto-acme", lastActivity: now - 200, cpu: 0, background: false, job: null, name: null }],
+            repos: a.paths.map((x) => ({ path: x, abs, exists: true, branch: "main", changes: 2 })) };
+        }
+        case "projects_files": return ["src/ClientList.tsx", "src/clients/api.ts", "README.md", "CLAUDE.md"];
+        case "projects_brief": return { branch: "main", status: " M src/ClientList.tsx", log: "4f2a91c Clienti: colonna data", claudeMd: "# Regole\n- i test con pnpm test" };
+        case "projects_active_pane": window.__panesAsked = (window.__panesAsked ?? 0) + 1; return window.__activePane ?? { command: "claude", inMode: false };
+        case "tmux_windows": return [{ index: 0, name: a.session === "progetto-acme" ? "claude" : "bash", active: true, panes: 1 }];
         case "tmux_kill": window.__tmuxKilled = [...(window.__tmuxKilled || []), a.name]; return null;
         // Updates: only when a test sets window.__mockUpdate (keeps the manual screenshots unchanged).
         case "team_status":
