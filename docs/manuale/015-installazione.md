@@ -4,7 +4,7 @@ Skipper per macOS è distribuito come file **.dmg** nella pagina **Releases** de
 
 ## Installazione
 
-1. Scarica l'ultima versione, `Skipper-x.y.z-macOS.dmg` (fino alla 1.32.1 il file si chiamava ancora `Connector-x.y.z-macOS.dmg`).
+1. Scarica l'ultima versione dalla pagina [Releases](https://github.com/ematrive/skipper/releases/latest): il file `Skipper_x.y.z_universal.dmg`. Non serve un account GitHub. Nell'archivio del team il file si chiama `Skipper-x.y.z-macOS.dmg` (fino alla 1.32.1 `Connector-x.y.z-macOS.dmg`).
 2. Apri il file: compare una finestra con l'icona di Skipper e la cartella Applicazioni.
 3. **Trascina Skipper sulla cartella Applicazioni.**
 4. Espelli il disco «Skipper» (dal Finder o dalla Scrivania) e cestina il `.dmg`.
