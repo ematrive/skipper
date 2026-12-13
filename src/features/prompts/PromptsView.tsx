@@ -8,6 +8,7 @@ import { MessageSquareText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { FREE_PROMPT_EVENT, takeFreePromptRequest } from "../../lib/prompts";
 import type { Project } from "../../lib/projects";
+import { useActive } from "../../lib/active";
 import { useSettings } from "../../lib/settings";
 import { HelpButton } from "../help/HelpButton";
 import { projectsApi } from "../projects/projectsApi";
@@ -15,15 +16,18 @@ import { PromptsPane } from "./PromptsPane";
 
 export function PromptsView() {
   const { projectsView } = useSettings();
+  const active = useActive();
   const [projects, setProjects] = useState<Project[]>([]);
+  // Names and the move menu only: whether a prompt is free never depends on this list.
   useEffect(() => {
     if (!projectsView) return setProjects([]);
+    if (!active) return;
     let live = true;
     void projectsApi.list().then((l) => live && setProjects(l), () => {});
     return () => {
       live = false;
     };
-  }, [projectsView]);
+  }, [projectsView, active]);
 
   // Taken in an effect: React may call a useState initializer twice (StrictMode).
   const [select, setSelect] = useState<{ id?: string; fresh?: boolean; n: number } | null>(null);

@@ -1,6 +1,6 @@
 // Tests of «Prompt» and Claude: node --experimental-strip-types scripts/tests/promptAi.test.ts
 import assert from "node:assert/strict";
-import { appendAnswer, appendLine, atQuery, briefText, changedEnough, draftContext, findQuote, hintsContext, interviewContext, isClaudePane, parseHints, parseIssues, parseQuestions, textToSend } from "../../src/lib/promptAi.ts";
+import { appendAnswer, appendLine, atQuery, briefText, changedEnough, draftContext, findQuote, hintsContext, interviewContext, isClaudePane, parseHints, parseIssues, parseQuestions, promptPlace, textToSend } from "../../src/lib/promptAi.ts";
 import { firstPlaceholder, READY_TEMPLATES, withTemplate } from "../../src/lib/promptTemplates.ts";
 
 // Answers: the JSON, also fenced or with words around it; at most 4 hints and 5 questions.
@@ -72,3 +72,14 @@ const own = withTemplate([{ name: "Zeta", body: "z" }], { name: " Alfa ", body: 
 assert.deepEqual(own.map((t) => t.name), ["Alfa", "Zeta"]);
 assert.deepEqual(withTemplate(own, { name: "alfa", body: "nuovo" }).map((t) => t.body), ["nuovo", "z"], "same name replaced");
 assert.equal(withTemplate(own, { name: "", body: "x" }), own);
+
+// Where a prompt is written: free only without a project; an unknown project is «orphan», never free.
+{
+  const ids = new Set(["p1"]);
+  assert.equal(promptPlace({}, ids), "free");
+  assert.equal(promptPlace({ project: null }, null), "free");
+  assert.equal(promptPlace({ project: "p1" }, ids), "project");
+  assert.equal(promptPlace({ project: "p9" }, ids), "orphan");
+  // The list could not be read: as if the project were there (opened in Multitasking, never here).
+  assert.equal(promptPlace({ project: "p9" }, null), "project");
+}

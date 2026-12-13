@@ -1723,12 +1723,14 @@ await step("Prompt liberi: pagina nel menu, modello, Sistema, invio al Claude Co
   if (await p.locator("label:visible", { hasText: "Includi stato git" }).count()) throw new Error("stato git in un prompt libero");
   // «Nei progetti»: under the list, or in the menu of the prompts when the page is narrow.
   await p.waitForFunction(() => [...document.querySelectorAll("[data-prompts-in-projects]")].some((el) => el.textContent.includes("Acme")), null, { timeout: 3000 });
-  // No Claude Code in a tab of Questo Mac yet: «Apri Claude Code…».
-  await p.getByRole("button", { name: "Apri Claude Code…" }).waitFor({ timeout: 3000 });
   // Sistema works without a project.
   await p.getByRole("button", { name: "Sistema" }).click();
   await p.getByRole("button", { name: "Applica" }).click({ timeout: 8000 });
   await p.locator(".cm-content:visible").first().getByText("Un test che fallisce prima e passa dopo", { exact: false }).waitFor({ timeout: 3000 });
+  // No Claude Code in a tab of Questo Mac yet: «Apri Claude Code…» starts one in the chosen folder.
+  await p.evaluate(() => (window.__typed = ""));
+  await p.getByRole("button", { name: "Apri Claude Code…" }).click({ timeout: 3000 });
+  await p.waitForFunction(() => (window.__typed || "").includes("claude\r"), null, { timeout: 8000 });
   // A tab of Questo Mac with a Claude Code: pasted there, as a bracketed paste.
   await p.evaluate(async () => {
     const { navigate } = await import("/src/lib/nav.ts");

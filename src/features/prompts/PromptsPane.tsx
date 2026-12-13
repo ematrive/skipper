@@ -31,7 +31,7 @@ import { useOpenItems } from "../../lib/openitems";
 import { CLAUDE_STATE_LABEL, useClaudeSessions } from "../home/ClaudeSessions";
 import { pasteWhenReady, terminalApi, terminalOfSession } from "../terminal/openTerminals";
 import { GO_OPEN_EVENT } from "../../lib/openitems";
-import { appendAnswer, appendLine, atQuery, briefText, changedEnough, draftContext, findQuote, hintsContext, interviewContext, isClaudePane, parseHints, parseIssues, parseQuestions, textToSend, type Answered, type Brief, type Hint, type Issue, type Question } from "../../lib/promptAi";
+import { appendAnswer, appendLine, atQuery, briefText, changedEnough, draftContext, findQuote, hintsContext, interviewContext, isClaudePane, parseHints, parseIssues, parseQuestions, promptPlace, textToSend, type Answered, type Brief, type Hint, type Issue, type Question } from "../../lib/promptAi";
 import { CHECK_IDS, CHECKS, checkPrompt, repeatedRules, type CheckId, type RepeatedRule } from "../../lib/promptCheck";
 import { firstPlaceholder, READY_TEMPLATES, withTemplate } from "../../lib/promptTemplates";
 import { setSetting, useSettings } from "../../lib/settings";
@@ -111,14 +111,30 @@ export function PromptsPane({
   const projectId = project?.id;
   const projectName = project?.name;
   const path = project?.devPath ?? "";
-  // A prompt whose project was deleted can be opened nowhere else: it counts as free.
-  const known = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
-  const isFree = useCallback((n: NoteItem) => !n.project || (projects.length > 0 && !known.has(n.project)), [projects.length, known]);
-
   const byDate = (a: NoteItem, b: NoteItem) => (b.updatedAt > a.updatedAt ? 1 : -1);
-  const prompts = useMemo(() => notes.filter((n) => n.kind === "prompt" && (projectId ? n.project === projectId : isFree(n))).sort(byDate), [notes, projectId, isFree]);
-  // On the page: the prompts written in the projects, opened there.
-  const inProjects = useMemo(() => (projectId ? [] : notes.filter((n) => n.kind === "prompt" && !isFree(n)).sort(byDate)), [notes, projectId, isFree]);
+  // Free: without a project, and nothing else (lib/prompts.ts, promptPlace).
+  const prompts = useMemo(() => notes.filter((n) => n.kind === "prompt" && (projectId ? n.project === projectId : !n.project)).sort(byDate), [notes, projectId]);
+  // On the page, with «Multitasking» on: the prompts written in the projects, opened there.
+  const inProjects = useMemo(() => (projectId || !settings.projectsView ? [] : notes.filter((n) => n.kind === "prompt" && !!n.project).sort(byDate)), [notes, projectId, settings.projectsView]);
+  /** A prompt of «Nei progetti»: its project, read again now; if it is gone, the prompt can become free. */
+  const openInProject = async (n: NoteItem) => {
+    let ids: Set<string> | null = null;
+    try {
+      ids = new Set((await projectsApi.list()).map((p) => p.id));
+    } catch {
+      /* unknown: as if it were there */
+    }
+    if (promptPlace(n, ids) !== "orphan") return openPrompt(n);
+    if (!(await confirmDialog({ title: "Il progetto non c'è più", body: `«${noteTitle(n)}» era di un progetto che non c'è più in Multitasking. Renderlo libero, per scriverlo qui?`, confirmLabel: "Rendi libero" }))) return;
+    try {
+      const saved = await notesApi.save({ ...n, project: undefined, updatedAt: noteBase.get(n.id) ?? n.updatedAt });
+      noteBase.set(saved.id, saved.updatedAt);
+      putNote({ ...saved, conflict: undefined });
+      open({ ...saved, conflict: undefined });
+    } catch (e) {
+      notifyError(e, "Prompt non spostato");
+    }
+  };
 
   // ---------- the open prompt and its saving (as in «Note») ----------
   const [draft, setDraftState] = useState<NoteItem | null>(null);
@@ -726,9 +742,9 @@ export function PromptsPane({
             <div className="mt-2 border-t border-zinc-200 pt-1 dark:border-zinc-800" data-prompts-in-projects>
               <p className="px-2 py-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase" title="Si scrivono nella linguetta del loro progetto, in Multitasking">Nei progetti</p>
               {inProjects.map((n) => (
-                <button key={n.id} className="flex w-full flex-col rounded px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => openPrompt(n)} title="Apri nella linguetta del progetto">
+                <button key={n.id} className="flex w-full flex-col rounded px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => void openInProject(n)} title="Apri nella linguetta del progetto">
                   <span className="truncate text-zinc-700 dark:text-zinc-300">{noteTitle(n)}</span>
-                  <span className="truncate text-xs text-zinc-500">{projects.find((p) => p.id === n.project)?.name ?? "progetto"}</span>
+                  <span className="truncate text-xs text-zinc-500">{projects.find((p) => p.id === n.project)?.name ?? "progetto non trovato"}</span>
                 </button>
               ))}
             </div>
@@ -750,7 +766,7 @@ export function PromptsPane({
                     const n = prompts.find((x) => x.id === e.target.value);
                     if (n) return open(n);
                     const other = inProjects.find((x) => x.id === e.target.value);
-                    if (other) openPrompt(other);
+                    if (other) void openInProject(other);
                   }}
                   title="I prompt"
                   data-prompt-pick
@@ -765,7 +781,7 @@ export function PromptsPane({
                     <optgroup label="Nei progetti (si aprono lì)" data-prompts-in-projects>
                       {inProjects.map((n) => (
                         <option key={n.id} value={n.id}>
-                          {noteTitle(n)} · {projects.find((p) => p.id === n.project)?.name ?? "progetto"}
+                          {noteTitle(n)} · {projects.find((p) => p.id === n.project)?.name ?? "progetto non trovato"}
                         </option>
                       ))}
                     </optgroup>

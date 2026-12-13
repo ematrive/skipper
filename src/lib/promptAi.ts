@@ -237,3 +237,14 @@ export function atQuery(before: string): string | null {
   const m = /(?:^|\s)@([\w./-]*)$/.exec(before);
   return m ? m[1] : null;
 }
+
+/**
+ * Where prompt `n` is written: free (no project: the «Prompt» page), in its project, or nowhere for
+ * now (its project is not among `projectIds`, read just now: deleted, or not loaded yet). Never
+ * guessed «free» from an unknown project: a list read before the project was made would open the
+ * same prompt in two editors.
+ */
+export function promptPlace(n: { project?: string | null }, projectIds: ReadonlySet<string> | null): "free" | "project" | "orphan" {
+  if (!n.project) return "free";
+  return projectIds && !projectIds.has(n.project) ? "orphan" : "project";
+}

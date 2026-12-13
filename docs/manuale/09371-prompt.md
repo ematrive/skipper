@@ -4,7 +4,7 @@
 
 Si apre dalla barra laterale (**Prompt**, sotto Note) o da <kbd>⌘K</kbd> (**Prompt**, **Nuovo prompt…**). Come gli altri strumenti si può [fissare](01-introduzione.md#fissati) e **affiancare**, per esempio accanto al terminale.
 
-Qui ci sono i **prompt liberi**, non legati a nessun progetto. I prompt di un progetto di [Multitasking](09376-multitasking.md#prompt) si scrivono nella linguetta del progetto, dove hanno anche i file del repository con `@`, lo stato git e il `CLAUDE.md`. Con Multitasking acceso, sotto i prompt liberi c'è l'elenco **Nei progetti**: il clic li apre nella loro linguetta.
+Qui ci sono i **prompt liberi**, non legati a nessun progetto. I prompt di un progetto di [Multitasking](09376-multitasking.md#prompt) si scrivono nella linguetta del progetto, dove hanno anche i file del repository con `@`, lo stato git e il `CLAUDE.md`. Con Multitasking acceso, sotto i prompt liberi c'è l'elenco **Nei progetti**: il clic li apre nella loro linguetta. Quando la pagina è stretta, per esempio in una metà della vista affiancata, l'elenco diventa un menu sopra il testo.
 
 A sinistra ci sono i prompt, dal più recente, e **Nuovo prompt**. Al centro il testo, in Markdown, con il titolo sopra (se lo lasci vuoto vale la prima riga). Ogni modifica si salva da sola, come nelle [Note](0937-note.md). A destra c'è la colonna dei suggerimenti. Elenco e colonna si allargano trascinandone il bordo.
 
@@ -84,7 +84,7 @@ Se nessun Claude Code è raggiungibile, **Apri Claude Code…** chiede una carte
 
 Quando capisci a quale progetto appartiene, **… → Aggancia a un progetto** sposta il prompt nella linguetta di quel progetto in Multitasking. Lì si scrive con anche `@`, lo stato git e il `CLAUDE.md`, e si invia nella sessione tmux del progetto. Il messaggio che conferma lo spostamento ha **Apri**, per andarci subito.
 
-Dalla linguetta del progetto, **… → Rendi libero** lo riporta qui, e **Sposta in un altro progetto** lo cambia di progetto. Un prompt di un progetto eliminato torna tra quelli liberi.
+Dalla linguetta del progetto, **… → Rendi libero** lo riporta qui, e **Sposta in un altro progetto** lo cambia di progetto. Un prompt di un progetto eliminato resta in **Nei progetti** con «progetto non trovato»: il clic propone di renderlo libero.
 
 ## Cosa viene mandato a Claude
 
