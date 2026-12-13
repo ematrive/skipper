@@ -8,7 +8,7 @@ export type CheckId = "verify" | "refs" | "goal" | "vague" | "negation" | "prono
 
 export const CHECKS: Record<CheckId, { label: string; hint: string }> = {
   verify: { label: "Come si verifica", hint: "Di' come capire che il lavoro è fatto: test da far passare, comando da lanciare, cosa controllare a mano." },
-  refs: { label: "File o punti del codice", hint: "Nomina file, schermate o funzioni coinvolte (scrivi @ per i file del progetto): l'agente non deve cercarli a caso." },
+  refs: { label: "File o punti del codice", hint: "Nomina file, schermate o funzioni coinvolte (nei prompt di un progetto, con @): l'agente non deve cercarli a caso." },
   goal: { label: "Obiettivo in apertura", hint: "Apri con una frase sull'obiettivo e il risultato atteso: il resto si legge alla sua luce." },
   vague: { label: "Parole vaghe", hint: "Sostituiscile con il comportamento atteso: «migliora» o «ecc.» lasciano l'agente a indovinare." },
   negation: { label: "Divieti senza alternativa", hint: "Di' anche cosa fare al suo posto: un divieto da solo lascia l'agente a indovinare." },

@@ -770,6 +770,7 @@ export function ProjectsView(editing: Editing) {
                         project={c}
                         serverId={dev}
                         sessions={workOf(c, projects, st).sessions}
+                        projects={projects}
                         select={promptSel[id] ?? null}
                         onSend={(session, text) => {
                           setReqs((v) => ({ ...v, [id]: { n: Date.now(), tmux: session, paste: text } }));

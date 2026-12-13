@@ -5,6 +5,9 @@ import { openKey, openSnapshot, publishOpen, removeOpen, subscribeOpen, touchOpe
 
 export * from "./openstore";
 
+/** Brings an open item (an `OpenItem`, as `detail`) in front, from anywhere: handled by App. */
+export const GO_OPEN_EVENT = "connector:go-open";
+
 export function useOpenItems() {
   return useSyncExternalStore(subscribeOpen, openSnapshot);
 }

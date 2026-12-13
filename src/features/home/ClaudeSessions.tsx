@@ -52,7 +52,7 @@ export function useClaudeSessions(): ClaudeSession[] {
   return list;
 }
 
-const LABEL: Record<ClaudeState, string> = { ready: "Pronta", working: "Al lavoro", permission: "Aspetta un permesso", waiting: "Ha finito, aspetta te" };
+export const CLAUDE_STATE_LABEL: Record<ClaudeState, string> = { ready: "Pronta", working: "Al lavoro", permission: "Aspetta un permesso", waiting: "Ha finito, aspetta te" };
 const DOT: Record<ClaudeState, string> = {
   ready: "fill-zinc-400 text-zinc-400",
   working: "fill-emerald-500 text-emerald-500 motion-safe:animate-pulse",
@@ -108,7 +108,7 @@ export function ClaudeSessions({ onGo }: { onGo: (it: OpenItem) => void }) {
               )}
               <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{s.title}</span>
               <span className={`shrink-0 text-xs ${s.state === "permission" ? "font-medium text-amber-600" : "text-zinc-500"}`}>
-                {LABEL[s.state]} · {since(s.since, now)}
+                {CLAUDE_STATE_LABEL[s.state]} · {since(s.since, now)}
               </span>
             </button>
           );

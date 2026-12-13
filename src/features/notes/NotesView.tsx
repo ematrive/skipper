@@ -29,7 +29,7 @@ import { Markdown } from "../help/Markdown";
 import { HelpButton } from "../help/HelpButton";
 import { TagBar } from "./TagBar";
 import { useScrollSync } from "../../lib/scrollSync";
-import { openPrompt } from "../../lib/prompts";
+import { openFreePrompts, openPrompt } from "../../lib/prompts";
 
 export const KIND_ICON = { note: StickyNote, todo: ListTodo, meeting: Users, prompt: MessageSquareText } as const;
 /** The kinds made and switched here; prompts are written in their project (lib/prompts.ts). */
@@ -168,8 +168,9 @@ export function NotesView() {
 
   const create = useCallback(
     (asked: NoteKind, title = "") => {
-      // Under the «Prompt» filter a new note is a plain one: prompts are made in their project.
-      const kind = asked === "prompt" ? "note" : asked;
+      // A prompt is written in the «Prompt» page (or in its project), never here.
+      if (asked === "prompt") return openFreePrompts({ fresh: true });
+      const kind = asked;
       const n = { ...emptyNote(kind), id: crypto.randomUUID(), title, tags: filter.tag ? [filter.tag] : [] };
       if (kind === "meeting") n.meetingAt = toLocalInput(new Date().toISOString());
       open(n, true);

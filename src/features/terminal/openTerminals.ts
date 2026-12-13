@@ -3,8 +3,9 @@
  * terminale?»): server, tab title and the last lines of screen and scrollback. Only read: Claude
  * Code never writes here (its commands are typed in a new tab by `type_command`).
  */
+import { notify } from "../../lib/notify";
 import { sessionKey } from "../../lib/session";
-import type { TerminalApi } from "./TerminalPane";
+import { clipboardWrite, type TerminalApi } from "./TerminalPane";
 
 /** Terminal tabs reopened when the Terminal of this server is opened again (names and folders). */
 export const TERM_TABS_KEY = (id: string) => sessionKey(`connector:session:term:${id}`);
@@ -63,4 +64,30 @@ export function terminalOfSession(pids: number[], tmux: string | null): string |
     if (!tmux && pid && pids.includes(pid)) return id;
   }
   return null;
+}
+
+/** The terminal API of an open tab (for «Prompt»: pasting into a Claude Code of Questo Mac). */
+export const terminalApi = (id: string): TerminalApi | null => open.get(id)?.api ?? null;
+
+/**
+ * Pastes a prompt into a terminal only as a bracketed paste: without it xterm sends each newline as
+ * Enter and the first line would be submitted. Claude Code asks for it; a tab just attached to tmux
+ * gets it from tmux, so this waits up to 5 s. Otherwise the prompt goes to the clipboard.
+ */
+export async function pasteWhenReady(api: () => TerminalApi | null | undefined, text: string): Promise<boolean> {
+  const ready = () => {
+    const a = api();
+    return a?.alive() && a.bracketedPaste() ? a : null;
+  };
+  const until = Date.now() + 5000;
+  while (!ready() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  const a = ready();
+  if (a) {
+    a.paste(text);
+    notify("Prompt incollato in Claude Code: rileggilo e premi Invio");
+    return true;
+  }
+  await clipboardWrite(text).catch(() => {});
+  notify("Il terminale non ha attivo l'incolla protetto, e le righe partirebbero una alla volta: non incollo, il prompt è negli appunti", "warn", { ms: 8000 });
+  return false;
 }

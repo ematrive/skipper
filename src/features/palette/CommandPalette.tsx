@@ -7,7 +7,7 @@ import { SPLIT_TOOLS, toolPane } from "../../lib/toolPanes";
 import { fuzzy } from "../../lib/fuzzy";
 import { useAiBlocked } from "../ai/AiButton";
 import { openChat } from "../ai/chatStore";
-import { FolderGit2, NotebookPen, Newspaper, Cable, Activity, BookOpen, Box, BookmarkCheck, Bot, Clock, Columns2, Database, Diff, Download, Eye, FileCode, FolderOpen, GitCompare, Globe, History, Home, KeyRound, Layers, LayoutDashboard, ListChecks, Play, Plus, RefreshCw, ScrollText, Search, Server, Settings, Sparkles, SquareTerminal, Star, Table2, Webhook, Wrench, Zap, ZoomIn, ZoomOut, Plug, Maximize2 } from "lucide-react";
+import { FolderGit2, MessageSquareText, NotebookPen, Newspaper, Cable, Activity, BookOpen, Box, BookmarkCheck, Bot, Clock, Columns2, Database, Diff, Download, Eye, FileCode, FolderOpen, GitCompare, Globe, History, Home, KeyRound, Layers, LayoutDashboard, ListChecks, Play, Plus, RefreshCw, ScrollText, Search, Server, Settings, Sparkles, SquareTerminal, Star, Table2, Webhook, Wrench, Zap, ZoomIn, ZoomOut, Plug, Maximize2 } from "lucide-react";
 import { useSettings } from "../../lib/settings";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { connLabel, mcpServersApi, toolsApi, type ConnectionConfig, type McpSavedCall, type McpServer, type SavedQuery } from "../../lib/api";
@@ -27,12 +27,13 @@ import { recentOpen, useOpenItems, type OpenItem } from "../../lib/openitems";
 import { openIcon } from "../home/OpenNow";
 import { copyPassword, loginHost, openPasswords, usePasswords } from "../../lib/passwords";
 import { openNotes, useNotes } from "../../lib/notes";
+import { openFreePrompts } from "../../lib/prompts";
 import { matches as noteMatches, noteTitle, snippet as noteSnippet, KIND_LABEL } from "../../lib/noteText";
 
 export interface PaletteActions {
   connect: (id: string) => void;
   split: (id: string) => void;
-  tool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp" | "projects") => void;
+  tool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "news" | "mcp" | "projects") => void;
   newConnection: () => void;
   newResource: (serverId: string) => void;
   checkUpdate: () => void;
@@ -290,6 +291,8 @@ export function CommandPalette({
     }
     act("new-password", KeyRound, "Nuova password…", () => openPasswords({ create: {} }), "accesso login credenziali");
     act("notes", NotebookPen, "Note", () => actions.tool("notes"), "appunti cose da fare riunioni promemoria todo");
+    act("prompts", MessageSquareText, "Prompt", () => actions.tool("prompts"), "prompt claude code agenti ai istruzioni");
+    act("new-prompt", MessageSquareText, "Nuovo prompt…", () => openFreePrompts({ fresh: true }), "prompt claude code agenti ai istruzioni");
     act("news", Newspaper, "Notizie", () => actions.tool("news"), "news feed rss giornali specchietto riassunto");
     act("new-note", NotebookPen, "Nuova nota…", () => openNotes({ create: "note" }), "appunti annotazione");
     act("new-todo", NotebookPen, "Nuove cose da fare…", () => openNotes({ create: "todo" }), "todo attività lista promemoria");

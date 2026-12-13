@@ -22,6 +22,8 @@ export const projectsApi = {
   symbols: (serverId: string, path: string) => invoke<{ name: string; kind: string; file: string; line: number }[]>("projects_symbols", { serverId, path }),
   /** Adds `rules` as points to the project's CLAUDE.md (only appends). */
   appendClaudeMd: (serverId: string, path: string, rules: string[]) => invoke<void>("projects_append_claude_md", { serverId, path, rules }),
+  /** What runs in front in the terminal of Questo Mac whose shell is `pid` (null: nothing). */
+  localForeground: (pid: number) => invoke<string | null>("local_foreground", { pid }),
   /** What runs in front in tmux session `session` now (null: no such session). */
   activePane: (serverId: string, session: string) => invoke<{ command: string; inMode: boolean; shellMode: boolean } | null>("projects_active_pane", { serverId, session }),
 };

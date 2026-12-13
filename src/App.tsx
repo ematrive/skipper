@@ -18,7 +18,8 @@ import { NAV_EVENT, navigate, OPEN_TOOL_EVENT, takeNav, type NavRequest } from "
 import { alertBoards, BOARD_SIDE_EVENT, boardIdOf, boardPane, BOARD_PREFIX, openBoard, useBoardAlerts, useBoards } from "./lib/boards";
 import { PW_EVENT } from "./lib/passwords";
 import { NOTES_EVENT, openNotes } from "./lib/notes";
-import { PROMPT_EVENT } from "./lib/prompts";
+import { FREE_PROMPT_EVENT, PROMPT_EVENT } from "./lib/prompts";
+import { PromptsView } from "./features/prompts/PromptsView";
 import { openHelp, showTour } from "./lib/help";
 import { diagApi } from "./lib/diaglog";
 import { setTheme } from "./lib/theme";
@@ -64,7 +65,7 @@ import { createBackstack } from "./lib/backstack";
 import { WEB_KEY_EVENT, badgeOf, listedPages, claimWebPage, editWebPage, shortPath, webPageInView, forgetWebPage, reloadWebPages, useWebPages, webApi, webIdOf, webPageHere, webPane, WEB_PREFIX } from "./lib/webpages";
 import { ensurePageTunnel, OPEN_WEB_EVENT, tunnelApi } from "./lib/tunnels";
 import { forgetTerminalTabs } from "./features/terminal/openTerminals";
-import { focusOpen, openKey, openSnapshot, publishOpen, removeOpen, setPaneInfo, touchOpen, type OpenItem } from "./lib/openitems";
+import { focusOpen, GO_OPEN_EVENT, openKey, openSnapshot, publishOpen, removeOpen, setPaneInfo, touchOpen, type OpenItem } from "./lib/openitems";
 import { WebPageView } from "./features/web/WebPageView";
 import { ToolPane } from "./features/tools/ToolPane";
 import { isSplitTool, SPLIT_TOOLS, toolOfPane, toolPane, TOOL_PREFIX, type SplitTool } from "./lib/toolPanes";
@@ -81,7 +82,7 @@ const backstack = createBackstack();
 /** Narrowest pane of the side-by-side view, in px. */
 const MIN_PANE = 420;
 
-type Tool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp" | "projects";
+type Tool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "news" | "mcp" | "projects";
 type View =
   | { mode: "edit"; conn: ConnectionConfig; copyFrom?: string }
   | { mode: "server"; server: ServerConfig; copyFrom?: string }
@@ -163,6 +164,8 @@ export default function App() {
     // A prompt opened from «Note» or ⌘K: written in its project, in «Multitasking».
     const onPrompt = () => showToolRef.current("projects");
     window.addEventListener(PROMPT_EVENT, onPrompt);
+    const onFreePrompt = () => showToolRef.current("prompts");
+    window.addEventListener(FREE_PROMPT_EVENT, onFreePrompt);
     const onTool = (e: Event) => showToolRef.current((e as CustomEvent<Tool>).detail);
     window.addEventListener(OPEN_TOOL_EVENT, onTool);
     return () => {
@@ -172,6 +175,7 @@ export default function App() {
       window.removeEventListener(MULTICMD_EVENT, onMulti);
       window.removeEventListener(NOTES_EVENT, onNotes);
       window.removeEventListener(PROMPT_EVENT, onPrompt);
+      window.removeEventListener(FREE_PROMPT_EVENT, onFreePrompt);
       window.removeEventListener(OPEN_TOOL_EVENT, onTool);
     };
   }, [toggleSidebar]);
@@ -959,6 +963,12 @@ export default function App() {
     },
     [select, showLocal, showWeb, setSection, switchTab],
   );
+  // Asked from a page (the free «Prompt» sending to a tab of Questo Mac).
+  useEffect(() => {
+    const on = (e: Event) => goOpen((e as CustomEvent<OpenItem>).detail);
+    window.addEventListener(GO_OPEN_EVENT, on);
+    return () => window.removeEventListener(GO_OPEN_EVENT, on);
+  }, [goOpen]);
 
   // «Indietro»: a tool, or a server on a section; forms are not screens to go back to.
   const locKey =
@@ -1515,6 +1525,8 @@ export default function App() {
         return <PasswordsView />;
       case "notes":
         return <NotesView />;
+      case "prompts":
+        return <PromptsView />;
       case "news":
         return <NewsView />;
       case "mcp":

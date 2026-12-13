@@ -46,7 +46,7 @@ import { GitBadge } from "../git/GitBadge";
 import { GitPanel } from "../git/GitPanel";
 import { useGitRepo } from "../git/useGitRepo";
 import { askParams } from "../../lib/askParams";
-import { registerTerminal, TERM_TABS_KEY } from "./openTerminals";
+import { pasteWhenReady, registerTerminal, TERM_TABS_KEY } from "./openTerminals";
 
 interface Tab {
   id: string;
@@ -315,22 +315,7 @@ export function TerminalWorkspace({ conn, request, agents = false, brave = false
           let id = open?.id;
           if (open) showTab(open.id);
           else id = await openTab(undefined, undefined, request.tmux);
-          // Only as a bracketed paste: without it xterm sends each newline as Enter, and the first
-          // line would be submitted. Claude Code asks for it; a tab just attached gets it from tmux.
-          const ready = () => {
-            const api = id ? apis.current.get(id) : undefined;
-            return api?.alive() && api.bracketedPaste() ? api : null;
-          };
-          const until = Date.now() + 5000;
-          while (!ready() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
-          const api = ready();
-          if (api) {
-            api.paste(text);
-            notify("Prompt incollato in Claude Code: rileggilo e premi Invio");
-          } else {
-            await clipboardWrite(text).catch(() => {});
-            notify("Il terminale del progetto non ha attivo l'incolla protetto, e le righe partirebbero una alla volta: non incollo, il prompt è negli appunti", "warn", { ms: 8000 });
-          }
+          await pasteWhenReady(() => (id ? apis.current.get(id) : undefined), text);
         })();
         return;
       }

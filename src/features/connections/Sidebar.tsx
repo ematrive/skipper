@@ -1,4 +1,4 @@
-import { ArrowLeft, FolderGit2, Home, KeyRound, NotebookPen, Newspaper, Laptop, Settings, AlertTriangle, Briefcase, ChevronRight, Flame, OctagonAlert, ScrollText, SquareTerminal, BookmarkCheck, BookOpen, Diff, Download, GitCompare, Loader2, Monitor, Moon, Sun, Sparkles, X, Layers, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Server, Star, Users, Wrench, Lock, ListChecks, Plug, Folder, Bookmark, Heart, Zap, Globe, Flag, Shield, Database, Wrench as WrenchIcon, Users as UsersIcon, Briefcase as BriefcaseIcon, Star as StarIcon, Building2, Rocket, FileCode, ExternalLink, SlidersHorizontal, EyeOff, Filter, Inbox } from "lucide-react";
+import { ArrowLeft, FolderGit2, Home, KeyRound, MessageSquareText, NotebookPen, Newspaper, Laptop, Settings, AlertTriangle, Briefcase, ChevronRight, Flame, OctagonAlert, ScrollText, SquareTerminal, BookmarkCheck, BookOpen, Diff, Download, GitCompare, Loader2, Monitor, Moon, Sun, Sparkles, X, Layers, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Server, Star, Users, Wrench, Lock, ListChecks, Plug, Folder, Bookmark, Heart, Zap, Globe, Flag, Shield, Database, Wrench as WrenchIcon, Users as UsersIcon, Briefcase as BriefcaseIcon, Star as StarIcon, Building2, Rocket, FileCode, ExternalLink, SlidersHorizontal, EyeOff, Filter, Inbox } from "lucide-react";
 import { tunnelApi, useActiveTunnels } from "../../lib/tunnels";
 import { setSetting, useSettings } from "../../lib/settings";
 import { addFolder, addItem, cleanUrl, editFolder, editItem, isHidden, isItemsFolder, isShortcut, itemOf, MCP_GROUP, normalizeLayout, placeGroup, placeTool, removeFolder, removeItem, setHidden, toolGroup, WEB_GROUP, type Shortcut, type SidebarFolder, type SidebarItem, type SidebarLayout } from "../../lib/sidebarLayout";
@@ -80,7 +80,7 @@ interface Props {
   webPage: string | null;
   openWebPages: string[];
   onWebPage: (id: string) => void;
-  onTool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "news" | "mcp" | "projects") => void;
+  onTool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "news" | "mcp" | "projects") => void;
   collapsed: boolean;
   onToggle: () => void;
   /** «Indietro»: back to the previous screen. */
@@ -98,6 +98,7 @@ const TOOL_INFO: Record<string, [typeof Home, string]> = {
   dashboard: [LayoutDashboard, "Dashboard"],
   passwords: [KeyRound, "Password"],
   notes: [NotebookPen, "Note"],
+  prompts: [MessageSquareText, "Prompt"],
   news: [Newspaper, "Notizie"],
   mcp: [Plug, "Servizi MCP"],
   multi: [Layers, "Query multi-server"],

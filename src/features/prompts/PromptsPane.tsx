@@ -1,9 +1,12 @@
 /**
- * «Prompt» (sub-tab of a project in «Multitasking»): prompts for the project's Claude Code, written
- * with help. Local checks while typing (lib/promptCheck.ts), Claude's suggestions when typing stops,
- * the Intervista (Claude asks, the answers join the prompt), `@` for the repository's files, and
- * «Invia» into the project's tmux session, without Enter. Prompts are notes of kind `prompt`
- * written only here (lib/prompts.ts); the context comes from `projects_brief` (git, CLAUDE.md).
+ * «Prompt»: prompts for Claude Code, written with help. Local checks while typing
+ * (lib/promptCheck.ts), Claude's suggestions when typing stops, the Intervista, Sistema, Analizza and
+ * templates. Two places, never the same prompt in both (lib/prompts.ts):
+ * - a project of «Multitasking» (`project`): `@` for the repository's files and definitions, git and
+ *   CLAUDE.md as context (`projects_brief`), repeated rules, «Invia» into the project's tmux session;
+ * - the «Prompt» page (`project` null): the free prompts, only the text as context, «Invia» to a
+ *   Claude Code of this Mac running in a tab of Questo Mac (seen through the hooks of the plugin).
+ * Prompts are notes of kind `prompt`; moving one changes its `project`.
  */
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { forceLinting, linter, type Diagnostic } from "@codemirror/lint";
@@ -22,6 +25,12 @@ import { emptyNote, noteTitle, type NoteItem } from "../../lib/noteText";
 import { dropNote, noteBase, notesApi, putNote, useNotes } from "../../lib/notes";
 import { notify, notifyError } from "../../lib/notify";
 import { projectTmux, type Project, type Session } from "../../lib/projects";
+import { openFreePrompts, openPrompt, openPromptsOf } from "../../lib/prompts";
+import { navigate } from "../../lib/nav";
+import { useOpenItems } from "../../lib/openitems";
+import { CLAUDE_STATE_LABEL, useClaudeSessions } from "../home/ClaudeSessions";
+import { pasteWhenReady, terminalApi, terminalOfSession } from "../terminal/openTerminals";
+import { GO_OPEN_EVENT } from "../../lib/openitems";
 import { appendAnswer, appendLine, atQuery, briefText, changedEnough, draftContext, findQuote, hintsContext, interviewContext, isClaudePane, parseHints, parseIssues, parseQuestions, textToSend, type Answered, type Brief, type Hint, type Issue, type Question } from "../../lib/promptAi";
 import { CHECK_IDS, CHECKS, checkPrompt, repeatedRules, type CheckId, type RepeatedRule } from "../../lib/promptCheck";
 import { firstPlaceholder, READY_TEMPLATES, withTemplate } from "../../lib/promptTemplates";
@@ -73,7 +82,24 @@ interface Interview {
   error?: string;
 }
 
-export function PromptsPane({ project, serverId, sessions, select, onSend }: { project: Project; serverId: string; sessions: Session[]; select: { id?: string; n: number } | null; onSend: (session: string, text: string) => void }) {
+export function PromptsPane({
+  project,
+  serverId = "",
+  sessions = [],
+  projects = [],
+  select,
+  onSend,
+}: {
+  /** null: the free prompts (the «Prompt» page). */
+  project: Project | null;
+  serverId?: string;
+  sessions?: Session[];
+  /** The projects of «Multitasking» (moving a prompt; on the page, the prompts written in them). */
+  projects?: Project[];
+  /** `fresh`: start a new prompt. */
+  select: { id?: string; fresh?: boolean; n: number } | null;
+  onSend?: (session: string, text: string) => void;
+}) {
   const { resolved } = useTheme();
   const settings = useSettings();
   const { notes, loaded } = useNotes();
@@ -82,9 +108,17 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
   const listPane = usePaneSize("prompts:list", { def: 220, min: 160, max: 420 });
   const sidePane = usePaneSize("prompts:side", { edge: "start", def: 320, min: 240, max: 560 });
   const off = settings.promptChecksOff as CheckId[];
-  const path = project.devPath;
+  const projectId = project?.id;
+  const projectName = project?.name;
+  const path = project?.devPath ?? "";
+  // A prompt whose project was deleted can be opened nowhere else: it counts as free.
+  const known = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
+  const isFree = useCallback((n: NoteItem) => !n.project || (projects.length > 0 && !known.has(n.project)), [projects.length, known]);
 
-  const prompts = useMemo(() => notes.filter((n) => n.kind === "prompt" && n.project === project.id).sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : -1)), [notes, project.id]);
+  const byDate = (a: NoteItem, b: NoteItem) => (b.updatedAt > a.updatedAt ? 1 : -1);
+  const prompts = useMemo(() => notes.filter((n) => n.kind === "prompt" && (projectId ? n.project === projectId : isFree(n))).sort(byDate), [notes, projectId, isFree]);
+  // On the page: the prompts written in the projects, opened there.
+  const inProjects = useMemo(() => (projectId ? [] : notes.filter((n) => n.kind === "prompt" && !isFree(n)).sort(byDate)), [notes, projectId, isFree]);
 
   // ---------- the open prompt and its saving (as in «Note») ----------
   const [draft, setDraftState] = useState<NoteItem | null>(null);
@@ -161,7 +195,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
   /** A new prompt, empty or from a template (the cursor on its first `<...>`). */
   const create = useCallback(
     (body = "") => {
-      open({ ...emptyNote("prompt"), id: crypto.randomUUID(), project: project.id, body }, true);
+      open({ ...emptyNote("prompt"), id: crypto.randomUUID(), ...(projectId ? { project: projectId } : {}), body }, true);
       const at = firstPlaceholder(body);
       setTimeout(() => {
         const v = viewRef.current;
@@ -171,7 +205,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
         v.focus();
       }, 60);
     },
-    [open, project.id],
+    [open, projectId],
   );
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const menuAt = (e: React.MouseEvent, items: MenuItem[]) => {
@@ -194,8 +228,20 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     setSetting("promptTemplates", withTemplate(own, { name: v.name, body: d.body }));
     notify(`Modello «${v.name.trim()}» salvato`);
   };
+  /** Into project `to`, or free (undefined): the prompt leaves this list; «Apri» shows it where it went. */
+  const moveTo = (to: string | undefined) => {
+    const d = draftRef.current;
+    if (!d) return;
+    const name = to ? (projects.find((p) => p.id === to)?.name ?? "progetto") : "";
+    edit({ project: to }, true);
+    notify(to ? `«${noteTitle(d)}» spostato nel progetto «${name}»` : `«${noteTitle(d)}» ora è un prompt libero, nella pagina Prompt`, "ok", { action: { label: "Apri", run: () => (to ? openPromptsOf(to, d.id) : openFreePrompts({ select: d.id })) } });
+  };
+  const others = projects.filter((p) => p.id !== projectId);
   const moreMenu = (e: React.MouseEvent) =>
     menuAt(e, [
+      ...(others.length && settings.projectsView ? [{ label: projectId ? "Sposta in un altro progetto" : "Aggancia a un progetto", disabled: !draftRef.current?.body.trim(), children: others.map((p) => ({ label: p.name, onClick: () => moveTo(p.id) })) }] : []),
+      ...(projectId ? [{ label: "Rendi libero", hint: "nella pagina Prompt", onClick: () => moveTo(undefined), disabled: !draftRef.current?.body.trim() }] : []),
+      ...((others.length && settings.projectsView) || projectId ? ["sep" as const] : []),
       { label: "Salva come modello…", onClick: () => void saveTemplate(), disabled: !draftRef.current?.body.trim() },
       ...(own.length ? [{ label: "Elimina un modello", children: own.map((t) => ({ label: t.name, onClick: () => setSetting("promptTemplates", own.filter((x) => x.name !== t.name)) })) }] : []),
       "sep" as const,
@@ -216,6 +262,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     if (!loaded) return;
     if (select && select.n !== lastSelect.current) {
       lastSelect.current = select.n;
+      if (select.fresh) return create();
       const n = select.id ? prompts.find((x) => x.id === select.id) : undefined;
       if (n) return open(n);
     }
@@ -365,7 +412,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
       setHintsErr(null);
       try {
         const b = await getBrief();
-        const run = aiAsk("promptHints", hintsContext(text, briefText(b, project.name), dismissed.current), { model: "haiku" });
+        const run = aiAsk("promptHints", hintsContext(text, briefText(b, projectName), dismissed.current), { model: "haiku" });
         hintsRun.current = run;
         const list = parseHints(await run.done);
         if (hintsRun.current === run) setHints(list);
@@ -375,7 +422,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
         setHintsBusy(false);
       }
     },
-    [getBrief, project.name],
+    [getBrief, projectName],
   );
   const hintsOn = settings.promptHints && !blocked && settings.aiConsent && !review;
   useEffect(() => {
@@ -408,7 +455,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     setIv({ questions: [], i: 0, answered, loading: true });
     try {
       const b = await getBrief();
-      const run = aiAsk("promptInterview", interviewContext(draftRef.current?.body ?? "", briefText(b, project.name), answered));
+      const run = aiAsk("promptInterview", interviewContext(draftRef.current?.body ?? "", briefText(b, projectName), answered));
       ivRun.current = run;
       const questions = parseQuestions(await run.done);
       setIv({ questions, i: 0, answered, loading: false });
@@ -453,7 +500,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     try {
       const b = await getBrief();
       if (gen !== reviewGen.current) return;
-      const run = aiAsk("promptRewrite", draftContext(before, briefText(b, project.name)), { onText: (t) => gen === reviewGen.current && setReview((r) => r && { ...r, proposal: t }) });
+      const run = aiAsk("promptRewrite", draftContext(before, briefText(b, projectName)), { onText: (t) => gen === reviewGen.current && setReview((r) => r && { ...r, proposal: t }) });
       reviewRun.current = run;
       const proposal = stripFence(await run.done);
       if (gen !== reviewGen.current) return;
@@ -499,7 +546,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     try {
       const b = await getBrief();
       if (gen !== issuesGen.current) return;
-      const run = aiAsk("promptAnalyze", draftContext(draftRef.current?.body ?? "", briefText(b, project.name)));
+      const run = aiAsk("promptAnalyze", draftContext(draftRef.current?.body ?? "", briefText(b, projectName)));
       issuesRun.current = run;
       const found = parseIssues(await run.done);
       if (gen === issuesGen.current) setIssues(found);
@@ -520,7 +567,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
   };
 
   // ---------- rules repeated across the project's prompts → CLAUDE.md ----------
-  const ignoredRules = settings.promptIgnoredRules[project.id];
+  const ignoredRules = projectId ? settings.promptIgnoredRules[projectId] : undefined;
   // Added in this session: the brief reads only the first 20 KB of CLAUDE.md, and the rules go at its end.
   const [appended, setAppended] = useState<string[]>([]);
   const rules = useMemo(() => (briefNow ? repeatedRules(prompts.map((n) => n.body), briefNow.claudeMd, [...(ignoredRules ?? []), ...appended]) : []), [prompts, briefNow, ignoredRules, appended]);
@@ -545,14 +592,14 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
       setRulesBusy(false);
     }
   };
-  const ignoreRule = (r: RepeatedRule) => setSetting("promptIgnoredRules", { ...settings.promptIgnoredRules, [project.id]: [...(ignoredRules ?? []), r.key] });
+  const ignoreRule = (r: RepeatedRule) => projectId && setSetting("promptIgnoredRules", { ...settings.promptIgnoredRules, [projectId]: [...(ignoredRules ?? []), r.key] });
 
   // ---------- sending ----------
   const withClaude = sessions.filter((s) => s.claude.length > 0);
   const choices = withClaude.length ? withClaude : sessions;
   const [session, setSession] = useState("");
   // The state is read every 30 s: until then, the project's own session (checked live before pasting).
-  const target = choices.find((s) => s.name === session)?.name ?? choices.find((s) => s.attached)?.name ?? choices[0]?.name ?? projectTmux(project);
+  const target = choices.find((s) => s.name === session)?.name ?? choices.find((s) => s.attached)?.name ?? choices[0]?.name ?? (project ? projectTmux(project) : "");
   const [sending, setSending] = useState(false);
   const textNow = async () => textToSend(draftRef.current?.body ?? "", settings.promptGit ? await getBrief() : null, settings.promptGit);
   const copyPrompt = async () => {
@@ -578,7 +625,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
         return notify(`In «${target}» non c'è Claude Code in primo piano (c'è «${pane.command || "?"}»): non incollo, il prompt è negli appunti`, "warn", { ms: 8000 });
       }
       // The terminal pastes it, once its program asked for bracketed paste (and says so).
-      onSend(target, text);
+      onSend?.(target, text);
     } catch (e) {
       notifyError(e, "Prompt non inviato");
     } finally {
@@ -586,10 +633,78 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
     }
   };
 
+  // ---------- free prompts: a Claude Code of this Mac, in a tab of Questo Mac ----------
+  const macSessions = useClaudeSessions();
+  const { items: openItems } = useOpenItems();
+  // Only those in a terminal of Skipper can be pasted into (not iTerm, VS Code…).
+  const reachable = project ? [] : macSessions.filter((s) => terminalOfSession(s.pids, s.tmux));
+  const [macId, setMacId] = useState("");
+  const macTarget = reachable.find((s) => s.id === macId) ?? reachable[0];
+  const sendMac = async () => {
+    flush();
+    const text = await textNow();
+    const s = macTarget;
+    if (!text || !s) return;
+    const tab = terminalOfSession(s.pids, s.tmux);
+    const api = tab ? terminalApi(tab) : null;
+    if (!tab || !api) return notify("Il terminale di quella sessione di Claude Code è stato chiuso: usa Copia", "warn");
+    const where = `«${s.project}»`;
+    if (s.state === "permission") return notify(`Claude Code in ${where} aspetta un permesso: rispondi prima nel terminale, poi riprova`, "warn", { ms: 8000 });
+    setSending(true);
+    try {
+      // Read now: Claude Code may have been closed in that tab, and a multi-line paste into a shell
+      // could run line by line.
+      let command: string | null;
+      let shellMode: boolean;
+      if (s.tmux) {
+        const pane = await projectsApi.activePane("local", s.tmux);
+        if (!pane) return notify(`La sessione tmux «${s.tmux}» non c'è più: usa Copia`, "warn");
+        if (pane.inMode) return notify(`La sessione «${s.tmux}» è in modalità scorrimento: premi q nel terminale e riprova`, "warn");
+        command = pane.command;
+        shellMode = pane.shellMode;
+      } else {
+        const pid = api.pid();
+        command = pid ? await projectsApi.localForeground(pid) : null;
+        shellMode = api.lastLines(4).split("\n").some((l) => l.trimStart().startsWith("! for shell mode"));
+      }
+      if (shellMode) return notify(`Claude Code in ${where} è in modalità shell (!): con Invio il prompt partirebbe come comando. Esci con ⌫ nel campo vuoto e riprova`, "warn", { ms: 8000 });
+      if (!command || !isClaudePane(command)) {
+        await copy(text).catch(() => {});
+        return notify(`In quel terminale non c'è Claude Code in primo piano (c'è «${command || "?"}»): non incollo, il prompt è negli appunti`, "warn", { ms: 8000 });
+      }
+      const it = openItems.find((i) => i.icon === "terminal" && i.tab === tab);
+      if (it) window.dispatchEvent(new CustomEvent(GO_OPEN_EVENT, { detail: it }));
+      await pasteWhenReady(() => terminalApi(tab), text);
+    } catch (e) {
+      notifyError(e, "Prompt non inviato");
+    } finally {
+      setSending(false);
+    }
+  };
+  /** No Claude Code reachable: one in a folder chosen now (the prompt is sent once it shows up). */
+  const startClaude = async () => {
+    const { open: pick } = await import("@tauri-apps/plugin-dialog");
+    const dir = await pick({ directory: true, title: "Cartella in cui aprire Claude Code" });
+    if (typeof dir !== "string") return;
+    navigate({ type: "terminal", connId: "local", cwd: dir, command: "claude" });
+    notify("Claude Code si apre nel Terminale di Questo Mac: quando compare qui, premi Invia", "info", { ms: 8000 });
+  };
+
   // ---------- view ----------
   const q = iv?.questions[iv.i];
+  // Narrow (one side of «Affianca»): the list becomes a menu above the text.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setNarrow(el.clientWidth < 760));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0" ref={rootRef}>
+      {!narrow && (
       <aside className="relative flex shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800" style={{ width: listPane.size }}>
         <div className="flex items-center gap-1 border-b border-zinc-200 p-2 dark:border-zinc-800">
           <div className="flex flex-1">
@@ -606,14 +721,64 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
           {prompts.map((n) => (
             <Row key={n.id} n={draftRef.current?.id === n.id && draft ? draft : n} selected={draft?.id === n.id} onClick={() => open(n)} />
           ))}
-          {loaded && !prompts.length && !fresh && <p className="p-2 text-xs text-zinc-500">Nessun prompt. Scrivi le idee come vengono: i controlli e Claude ti aiutano a non lasciare fuori niente.</p>}
+          {loaded && !prompts.length && !fresh && <p className="p-2 text-xs text-zinc-500">{project ? "Nessun prompt. Scrivi le idee come vengono: i controlli e Claude ti aiutano a non lasciare fuori niente." : "Nessun prompt libero. Scrivi le idee come vengono: i controlli e Claude ti aiutano a non lasciare fuori niente. Dal menu … lo agganci poi a un progetto di Multitasking."}</p>}
+          {inProjects.length > 0 && (
+            <div className="mt-2 border-t border-zinc-200 pt-1 dark:border-zinc-800" data-prompts-in-projects>
+              <p className="px-2 py-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase" title="Si scrivono nella linguetta del loro progetto, in Multitasking">Nei progetti</p>
+              {inProjects.map((n) => (
+                <button key={n.id} className="flex w-full flex-col rounded px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => openPrompt(n)} title="Apri nella linguetta del progetto">
+                  <span className="truncate text-zinc-700 dark:text-zinc-300">{noteTitle(n)}</span>
+                  <span className="truncate text-xs text-zinc-500">{projects.find((p) => p.id === n.project)?.name ?? "progetto"}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {listPane.handle}
       </aside>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col">
         {draft ? (
           <>
+            {narrow && (
+              <div className="flex items-center gap-1 border-b border-zinc-200 px-3 py-1.5 dark:border-zinc-800">
+                <select
+                  className="field min-w-0 flex-1"
+                  value={draft.id}
+                  onChange={(e) => {
+                    const n = prompts.find((x) => x.id === e.target.value);
+                    if (n) return open(n);
+                    const other = inProjects.find((x) => x.id === e.target.value);
+                    if (other) openPrompt(other);
+                  }}
+                  title="I prompt"
+                  data-prompt-pick
+                >
+                  {fresh && <option value={draft.id}>{noteTitle(draft) || "Nuovo prompt"}</option>}
+                  {prompts.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {noteTitle(draftRef.current?.id === n.id ? draft : n)}
+                    </option>
+                  ))}
+                  {inProjects.length > 0 && (
+                    <optgroup label="Nei progetti (si aprono lì)" data-prompts-in-projects>
+                      {inProjects.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {noteTitle(n)} · {projects.find((p) => p.id === n.project)?.name ?? "progetto"}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                <button className="btn btn-primary px-2" onClick={() => create()} title="Nuovo prompt">
+                  <Plus className="size-4" />
+                </button>
+                <button className="btn px-1.5" onClick={templatesMenu} title="Nuovo prompt da un modello" data-prompt-templates>
+                  <ChevronDown className="size-4" />
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-1.5 dark:border-zinc-800">
               <input className="field min-w-0 flex-1 font-medium" value={draft.title} placeholder="Titolo (se vuoto, la prima riga)" onChange={(e) => edit({ title: e.target.value })} />
               <button className="btn" onClick={moreMenu} title="Modelli, elimina…" data-prompt-more>
@@ -660,18 +825,22 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
               onChange={(v) => edit({ body: v })}
               basicSetup={setup}
               autoFocus
-              placeholder="Butta giù le idee, anche a punti. @ per citare un file del progetto."
+              placeholder={project ? "Butta giù le idee, anche a punti. @ per citare un file del progetto." : "Butta giù le idee, anche a punti."}
               onCreateEditor={(v) => (viewRef.current = v)}
             />
             )}
             <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 px-3 py-1.5 text-xs dark:border-zinc-800">
-              <label className="flex items-center gap-1 text-zinc-600 dark:text-zinc-400" title="Aggiunge al testo inviato branch, file modificati e ultimi commit">
-                <input type="checkbox" checked={settings.promptGit} onChange={(e) => setSetting("promptGit", e.target.checked)} /> Includi stato git
-              </label>
+              {project && (
+                <label className="flex items-center gap-1 text-zinc-600 dark:text-zinc-400" title="Aggiunge al testo inviato branch, file modificati e ultimi commit">
+                  <input type="checkbox" checked={settings.promptGit} onChange={(e) => setSetting("promptGit", e.target.checked)} /> Includi stato git
+                </label>
+              )}
               <span className="flex-1" />
               <button className="btn" onClick={() => void copyPrompt()} disabled={!body.trim() || !!review}>
                 <ClipboardCopy className="size-4" /> Copia
               </button>
+              {project ? (
+                <>
               {choices.length > 1 && (
                 <select className="field w-auto" value={target} onChange={(e) => setSession(e.target.value)} title="La sessione tmux dove incollare">
                   {choices.map((s) => (
@@ -690,6 +859,34 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
               >
                 {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Invia a Claude Code
               </button>
+                </>
+              ) : reachable.length ? (
+                <>
+                  <select className="field w-auto max-w-[16rem]" value={macTarget?.id ?? ""} onChange={(e) => setMacId(e.target.value)} title="Il Claude Code di questo Mac dove incollare: quelli aperti nel Terminale di Questo Mac" data-prompt-mac>
+                    {reachable.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.project}
+                        {s.title ? ` · ${s.title}` : ""} · {CLAUDE_STATE_LABEL[s.state]}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="btn btn-primary" onClick={() => void sendMac()} disabled={!body.trim() || sending || !!review} title={macTarget ? `Incolla il prompt nel Claude Code di «${macTarget.project}» (${macTarget.cwd}), senza premere Invio` : ""}>
+                    {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Invia a Claude Code
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="btn"
+                  onClick={() => void startClaude()}
+                  title={
+                    macSessions.length
+                      ? "I Claude Code aperti girano fuori da Skipper (iTerm, VS Code…): lì incolla tu con Copia. Questo apre Claude Code nel Terminale di Questo Mac, in una cartella che scegli."
+                      : "Nessun Claude Code aperto nel Terminale di Questo Mac (servono il plugin di Accesso da Claude Code, in Impostazioni → Agenti). Questo lo apre in una cartella che scegli."
+                  }
+                >
+                  <Send className="size-4" /> Apri Claude Code…
+                </button>
+              )}
             </div>
           </>
         ) : (
@@ -699,7 +896,7 @@ export function PromptsPane({ project, serverId, sessions, select, onSend }: { p
               <button className="btn btn-primary" onClick={() => create()}>
                 <Plus className="size-4" /> Nuovo prompt
               </button>
-              <button className="btn" onClick={templatesMenu}>
+              <button className="btn" onClick={templatesMenu} data-prompt-templates>
                 Da un modello <ChevronDown className="size-4" />
               </button>
             </div>

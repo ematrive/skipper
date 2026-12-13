@@ -241,6 +241,7 @@ pub fn run() {
             projects::projects_files,
             projects::projects_brief,
             projects::projects_active_pane,
+            projects::local_foreground,
             projects::projects_symbols,
             projects::projects_append_claude_md,
             tunnels::tunnel_list,

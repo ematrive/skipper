@@ -1687,6 +1687,106 @@ await step("Prompt: modello, @funzione, Analizza, Sistema con «Tieni il mio», 
   await rules.waitFor({ state: "detached", timeout: 5000 });
   await p.evaluate(async () => { const { setSetting } = await import("/src/lib/settings.ts"); setSetting("projectsView", false); window.__projects = []; });
 });
+await step("Prompt liberi: pagina nel menu, modello, Sistema, invio al Claude Code del Mac, aggancio a un progetto e ritorno", async () => {
+  await p.evaluate(async () => {
+    const { setSetting } = await import("/src/lib/settings.ts");
+    setSetting("projectsView", true);
+    setSetting("projectsDevServer", "f1");
+    setSetting("promptHints", false);
+    setSetting("aiConsent", true);
+    window.__projects = [{ id: "p1", name: "Acme", kind: "cliente", devPath: "~/projects/acme", servers: [], active: false, openedAt: 0, notes: "" }];
+    window.__localClaude = true;
+    const now = Date.now();
+    const at = new Date().toISOString();
+    window.__notes = [...(window.__notes ?? []), { id: "pp1", kind: "prompt", project: "p1", title: "Del progetto", body: "Fai la cosa del progetto.", tags: [], pinned: false, done: false, doneAt: null, remindAt: null, reminded: false, meetingAt: null, attendees: [], createdAt: at, updatedAt: at }];
+    const { reloadNotes } = await import("/src/lib/notes.ts");
+    await reloadNotes();
+    window.__claudeSessions = [];
+    // Sent by the hooks of the plugin, as `claude-sessions`.
+    window.__setClaude = (state) => {
+      // Claude Code in the tabs of Questo Mac asks for bracketed paste, as the real one does.
+      if (state) for (const t of Object.values(window.__terms || {})) if (t.local) t.send?.("\x1b[?2004h");
+      window.__claudeSessions = state ? [{ id: "cs1", cwd: "/Users/utente/progetti/sito", project: "sito", branch: "main", title: "Home nuova", state, since: now, lastEvent: now, message: null, pids: [4242, 5100], tmux: null }] : [];
+      (window.__ev?.["claude-sessions"] || []).forEach((h) => window.__cbs?.[h]?.({ event: "claude-sessions", id: 1, payload: window.__claudeSessions }));
+    };
+  });
+  // The voice in the sidebar.
+  await p.getByRole("button", { name: "Prompt", exact: true }).first().click({ timeout: 5000 });
+  await p.getByRole("heading", { name: "Prompt" }).waitFor({ timeout: 5000 });
+  // A free prompt from a template: no git, no rules, no @.
+  await p.locator("[data-prompt-templates]:visible").first().click();
+  await p.getByRole("menuitem", { name: "Indagine", exact: true }).click();
+  const ed = p.locator(".cm-content:visible").first();
+  await p.waitForTimeout(200);
+  await p.keyboard.type("la home lenta");
+  await ed.getByText("la home lenta", { exact: false }).waitFor({ timeout: 3000 });
+  if (await p.locator("label:visible", { hasText: "Includi stato git" }).count()) throw new Error("stato git in un prompt libero");
+  // «Nei progetti»: under the list, or in the menu of the prompts when the page is narrow.
+  await p.waitForFunction(() => [...document.querySelectorAll("[data-prompts-in-projects]")].some((el) => el.textContent.includes("Acme")), null, { timeout: 3000 });
+  // No Claude Code in a tab of Questo Mac yet: «Apri Claude Code…».
+  await p.getByRole("button", { name: "Apri Claude Code…" }).waitFor({ timeout: 3000 });
+  // Sistema works without a project.
+  await p.getByRole("button", { name: "Sistema" }).click();
+  await p.getByRole("button", { name: "Applica" }).click({ timeout: 8000 });
+  await p.locator(".cm-content:visible").first().getByText("Un test che fallisce prima e passa dopo", { exact: false }).waitFor({ timeout: 3000 });
+  // A tab of Questo Mac with a Claude Code: pasted there, as a bracketed paste.
+  await p.evaluate(async () => {
+    const { navigate } = await import("/src/lib/nav.ts");
+    navigate({ type: "terminal", connId: "local" });
+  });
+  await p.waitForTimeout(800);
+  await p.evaluate(async () => {
+    const { openFreePrompts } = await import("/src/lib/prompts.ts");
+    openFreePrompts();
+  });
+  await p.waitForTimeout(300);
+  await p.evaluate(() => window.__setClaude("permission"));
+  await p.locator("[data-prompt-mac]").waitFor({ timeout: 8000 });
+  await p.evaluate(() => (window.__typed = ""));
+  await p.getByRole("button", { name: "Invia a Claude Code" }).click();
+  await p.getByText("aspetta un permesso: rispondi prima", { exact: false }).first().waitFor({ timeout: 5000 });
+  if ((await p.evaluate(() => window.__typed)) !== "") throw new Error("incollato mentre aspetta un permesso");
+  await p.evaluate(() => window.__setClaude("waiting"));
+  const mac = p.locator("[data-prompt-mac]");
+  await mac.waitFor({ timeout: 8000 });
+  if (!(await mac.innerText()).includes("sito · Home nuova")) throw new Error("sessione del Mac: " + (await mac.innerText()));
+  await p.evaluate(() => (window.__typed = ""));
+  await p.getByRole("button", { name: "Invia a Claude Code" }).click();
+  await p.waitForFunction(() => (window.__typed || "").includes("\x1b[200~") && window.__typed.includes("Un test che fallisce prima e passa dopo"), null, { timeout: 8000 });
+  // A shell in front instead: not pasted.
+  await p.evaluate(async () => {
+    window.__fg = "zsh";
+    window.__typed = "";
+    const { openFreePrompts } = await import("/src/lib/prompts.ts");
+    openFreePrompts();
+  });
+  await p.getByRole("button", { name: "Invia a Claude Code" }).click({ timeout: 8000 });
+  await p.getByText("non c'è Claude Code in primo piano", { exact: false }).first().waitFor({ timeout: 5000 });
+  if ((await p.evaluate(() => window.__typed)) !== "") throw new Error("incollato in una shell");
+  await p.evaluate(() => (window.__fg = undefined));
+  // Into a project: it leaves the page, «Apri» shows it in the project's tab; «Rendi libero» brings it back.
+  const title = await p.locator(".cm-content:visible").first().evaluate((el) => el.textContent.slice(0, 20));
+  await p.locator("[data-prompt-more]:visible").click();
+  await p.getByRole("menuitem", { name: "Aggancia a un progetto" }).hover();
+  await p.getByRole("menuitem", { name: "Acme", exact: true }).click();
+  await p.getByRole("button", { name: "Apri" }).last().click({ timeout: 5000 });
+  await p.locator(".cm-content:visible").first().getByText(title, { exact: false }).waitFor({ timeout: 8000 });
+  await p.locator("[data-prompt-more]:visible").click();
+  await p.getByRole("menuitem", { name: /Rendi libero/ }).click();
+  await p.getByRole("button", { name: "Apri" }).last().click({ timeout: 5000 });
+  await p.getByRole("heading", { name: "Prompt" }).waitFor({ timeout: 5000 });
+  await p.locator(".cm-content:visible").first().getByText(title, { exact: false }).waitFor({ timeout: 5000 });
+  // From Note: a free prompt opens this page.
+  const id = await p.evaluate(() => window.__notes.find((n) => n.kind === "prompt" && !n.project)?.id);
+  await p.evaluate(async (id) => {
+    const { openTool } = await import("/src/lib/nav.ts");
+    openTool("notes");
+    const { openNotes } = await import("/src/lib/notes.ts");
+    openNotes({ select: id });
+  }, id);
+  await p.getByRole("heading", { name: "Prompt" }).waitFor({ timeout: 5000 });
+  await p.evaluate(async () => { const { setSetting } = await import("/src/lib/settings.ts"); setSetting("projectsView", false); window.__projects = []; window.__setClaude(null); window.__localClaude = false; });
+});
 await step("nessun errore nella pagina", async () => { if (errors.length) throw new Error(errors.slice(0, 5).join(" | ")); });
 await browser.close();
 await server.close();

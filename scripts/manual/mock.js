@@ -773,11 +773,13 @@
         case "serial_profiles_save": window.__serialProfiles = a.profiles; return null;
         case "term_open": {
           window.__terms = window.__terms || {};
-          const t = { id: a.channel.id, i: 0, line: "" };
+          const t = { id: a.channel.id, i: 0, line: "", local: a.connId === "local" };
           window.__terms[a.termId] = t;
           if (a.tmux) window.__tmuxOpen = { ...(window.__tmuxOpen || {}), [a.termId]: a.tmux };
           // Claude Code in the project's session asks for bracketed paste, as the real one does.
           if (a.tmux === "progetto-acme") setTimeout(() => t.send("\x1b[?2004h"), 80);
+          // A Claude Code of this Mac running in a tab of Questo Mac (the free «Prompt»).
+          if (a.connId === "local" && window.__localClaude) setTimeout(() => t.send("\x1b[?2004h"), 120);
           const send = (text) => cbs[t.id]?.({ index: t.i++, message: { type: "data", b64: btoa(unescape(encodeURIComponent(text))) } });
           t.send = send;
           if (a.connId === "local") setTimeout(() => send(`\x1b]1337;ConnectorPid=4242\x07Last login: Sun Nov  8 09:12:44 on ttys001\r\n\x1b[1mutente@MacBook-Pro\x1b[0m ${a.cwd ? a.cwd.split("/").pop() : "~"} % `), 50);
@@ -794,6 +796,8 @@
           }
           return null;
         }
+        case "claude_sessions_list": return window.__claudeSessions || [];
+        case "local_foreground": return window.__fg ?? "claude";
         case "term_close": delete (window.__terms || {})[a.termId]; return null;
         case "term_cwd": return "/var/www/app";
         case "git_status": {

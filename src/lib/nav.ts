@@ -141,6 +141,6 @@ export function useTableLists() {
 
 /** Opens a tool of the sidebar (Dashboard, Note…) from anywhere, e.g. the Impostazioni. */
 export const OPEN_TOOL_EVENT = "connector:open-tool";
-export function openTool(tool: "dashboard" | "notes" | "news" | "passwords" | "procedures" | "multicmd" | "mcp" | "settings") {
+export function openTool(tool: "dashboard" | "notes" | "prompts" | "news" | "passwords" | "procedures" | "multicmd" | "mcp" | "settings") {
   window.dispatchEvent(new CustomEvent(OPEN_TOOL_EVENT, { detail: tool }));
 }

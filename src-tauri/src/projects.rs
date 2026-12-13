@@ -507,6 +507,24 @@ pub async fn projects_active_pane(state: State<'_, AppState>, server_id: String,
     Ok(parse_pane(&dev_run(&state, &server_id, &pane_script(&session)).await?))
 }
 
+/// The program in front in the terminal of shell `pid` (a tab of Questo Mac without tmux): the
+/// foreground process group of its tty (`tpgid`), as the name of its leader.
+pub fn foreground_script(pid: u32) -> String {
+    format!("g=$(ps -o tpgid= -p {pid} 2>/dev/null | tr -d ' '); [ -n \"$g\" ] && [ \"$g\" != -1 ] && ps -o comm= -p \"$g\" 2>/dev/null")
+}
+
+/// The last part of the path `ps` gives (macOS: the whole path; Linux: the name).
+pub fn parse_foreground(out: &str) -> Option<String> {
+    let line = out.lines().map(str::trim).find(|l| !l.is_empty())?;
+    Some(line.rsplit('/').next().unwrap_or(line).trim_start_matches('-').to_string())
+}
+
+/// What runs in front in the local terminal whose shell is `pid` (None: nothing, or gone).
+#[tauri::command]
+pub async fn local_foreground(pid: u32) -> CmdResult<Option<String>> {
+    Ok(parse_foreground(&crate::localenv::run(&foreground_script(pid)).await?.0))
+}
+
 /// Definitions listed for `@` in «Prompt» at most.
 const MAX_SYMBOLS: usize = 30_000;
 
@@ -643,6 +661,16 @@ mod tests {
         assert_eq!(parse_pane("zsh\t1"), Some(ActivePane { command: "zsh".into(), in_mode: true, shell_mode: false }));
         assert_eq!(parse_pane(""), None);
         assert_eq!(parse_pane("@@SCREEN\n"), None, "no such session");
+    }
+
+    #[test]
+    fn foreground_of_a_local_terminal() {
+        let s = foreground_script(4242);
+        assert!(s.contains("ps -o tpgid= -p 4242") && s.contains("ps -o comm= -p \"$g\""), "{s}");
+        assert_eq!(parse_foreground("/Users/x/.local/share/claude/versions/2.1.337\n").as_deref(), Some("2.1.337"));
+        assert_eq!(parse_foreground("  claude \n").as_deref(), Some("claude"));
+        assert_eq!(parse_foreground("-zsh\n").as_deref(), Some("zsh"));
+        assert_eq!(parse_foreground("\n"), None);
     }
 
     #[test]
