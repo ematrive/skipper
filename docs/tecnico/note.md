@@ -218,6 +218,6 @@ Perché alcune cose sono fatte così, cosa ha già fatto perdere tempo e quali l
 - **Funzioni legate alla finestra principale**: team, aggiornamenti e tutorial.
 - **Liste lunghe non virtualizzate** (File, Git, Log, Timeline): la virtualizzazione è stata scartata e non va riproposta.
 - **Password**: niente passkey né codici OTP.
-- **Widget Claude**: legge il testo di `/usage`, fatto per le persone, che può cambiare con gli aggiornamenti di Claude Code.
+- **Widget Claude**: legge il testo di `/usage`, fatto per le persone, che può cambiare con gli aggiornamenti di Claude Code. Già successo con la 2.1.346, che ha messo «· 1h 57m of 5h ·» tra «used» e «resets»: dopo «used» si accetta qualsiasi pezzo separato da «·» e si tiene quello che comincia con «resets». Per provare il formato vero c'è il test ignorato `claudeusage::tests::real_usage` (`cargo test … -- --ignored`).
 
 **Seriale** (`serial.rs`). Il lettore di una porta gira su un thread con timeout di 200 ms, quindi dopo `close` il suo `Closed` può arrivare quando la stessa scheda ha già riaperto la porta. `SerialView` numera le aperture (`gen`) e ignora gli eventi di quelle precedenti. Su macOS si usano solo i `cu.*`: il gemello `tty.*` resta bloccato in apertura finché il dispositivo non alza la portante (DCD).

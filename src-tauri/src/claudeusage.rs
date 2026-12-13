@@ -185,7 +185,11 @@ fn number(s: &str) -> Option<u64> {
 }
 
 pub fn parse_usage(text: &str, now: NaiveDateTime) -> Usage {
-    let limit = re(r"^\s*(.+?):\s*(\d+(?:[.,]\d+)?)\s*%\s*used(?:\s*[·•-]\s*resets\s+(.+?))?\s*$");
+    // After «used» come pieces split by «·» in any number («1h 57m of 5h», «day 3 of 7»,
+    // added by Claude Code 2.1): only the one starting with «resets» is kept.
+    let limit = re(r"^\s*(.+?):\s*(\d+(?:[.,]\d+)?)\s*%\s*used\b(.*)$");
+    let resets_piece = re(r"(?:^|[·•-])\s*resets\s+([^·•]+)");
+    let resets_of = |rest: &str| resets_piece.captures(rest).map(|c| c[1].trim().to_string()).filter(|r| !r.is_empty());
     let period = re(r"^\s*Last\s+(\S+)\s*[·•]\s*([\d,.]+)\s+requests?(?:\s*[·•]\s*([\d,.]+)\s+sessions?)?");
     let tip = re(r"^\s+(\d+)%\s+(.+?)\s*$");
     let top = re(r"^\s*Top\s+(\w+):\s*(.+?)\s*$");
@@ -212,7 +216,7 @@ pub fn parse_usage(text: &str, now: NaiveDateTime) -> Usage {
             } else {
                 (WindowKind::Other, None)
             };
-            let resets = c.get(3).map(|r| r.as_str().trim().to_string());
+            let resets = resets_of(&c[3]);
             let resets_at = resets.as_deref().and_then(|r| reset_time(r, now));
             u.windows.push(Window { kind, label, model: m, pct: c[2].replace(',', ".").parse().unwrap_or(0.0), resets, resets_at });
             continue;
@@ -591,6 +595,20 @@ Last 7d · 7,952 requests · 56 sessions
         assert_eq!(u.activity[1].requests, Some(7952));
         let s = Snapshot { usage: Some(u), ..Default::default() };
         assert_eq!(s.level(), Some(12.0));
+    }
+
+    #[test]
+    fn reads_usage_with_progress() {
+        // Claude Code 2.1.346: how far into the window, between «used» and «resets».
+        let now = at(2026, 12, 13, 14, 43);
+        let u = parse_usage("Current session: 2% used · 1h 57m of 5h · resets Dec 13, 4:40pm (Europe/Rome)\nCurrent week (all models): 8% used · day 3 of 7 · resets Dec 18, 1pm (Europe/Rome)\nCurrent week (Fable): 0% used · resets Dec 18, 1pm (Europe/Rome)\n", now);
+        assert_eq!(u.windows.len(), 3);
+        assert_eq!((u.windows[0].kind, u.windows[0].pct), (WindowKind::Session, 2.0));
+        assert_eq!(u.windows[0].resets.as_deref(), Some("Dec 13, 4:40pm (Europe/Rome)"));
+        assert_eq!(u.windows[0].resets_at, Some(local_ms(at(2026, 12, 13, 16, 40))));
+        assert_eq!((u.windows[1].kind, u.windows[1].pct), (WindowKind::Week, 8.0));
+        assert_eq!(u.windows[1].resets_at, Some(local_ms(at(2026, 12, 18, 13, 0))));
+        assert_eq!((u.windows[2].kind, u.windows[2].model.as_deref()), (WindowKind::Model, Some("Fable")));
     }
 
     #[test]
