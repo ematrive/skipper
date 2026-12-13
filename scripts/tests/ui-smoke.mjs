@@ -1510,7 +1510,18 @@ await step("Richieste da helpdesk: pillola, «La prendo io» con l'indagine comp
   await dlg.getByText("Dalla richiesta di Luca a helpdesk", { exact: false }).waitFor({ timeout: 3000 });
   if ((await dlg.locator("input.field").first().inputValue()) !== "M12: lavoro 58796 mancante") throw new Error("titolo non compilato");
   if (!(await dlg.locator("textarea").first().inputValue()).includes("58796")) throw new Error("testo non compilato");
-  if ((await dlg.locator("select.field").first().inputValue()) !== "srvA") throw new Error("server non scelto");
+  const srvPick = dlg.locator("[data-server-select]");
+  if ((await srvPick.getAttribute("data-server-select")) !== "srvA") throw new Error("server non scelto");
+  // The servers' list has a search box: typing filters, Invio picks.
+  const searchServer = async (q, id) => {
+    await srvPick.locator("button").first().click();
+    await srvPick.locator("input").fill(q);
+    if ((await srvPick.locator('[role="option"]').count()) !== 1) throw new Error(`ricerca dei server «${q}»: ${await srvPick.locator('[role="option"]').allTextContents()}`);
+    await srvPick.locator("input").press("Enter");
+    if ((await srvPick.getAttribute("data-server-select")) !== id) throw new Error(`server «${q}» non scelto`);
+  };
+  await searchServer("client", "srvC");
+  await searchServer("produzione", "srvA");
   await p.waitForFunction(() => [...document.querySelectorAll('[role="dialog"] select.field')].some((s) => s.value === "mac"), null, { timeout: 3000 }).catch(() => { throw new Error("Claude Code del Mac non scelto di serie"); });
   if (await pills.count()) throw new Error("pillola rimasta dopo «La prendo io»");
   await dlg.getByRole("button", { name: "Lascia" }).click();

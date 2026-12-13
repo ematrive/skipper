@@ -1,14 +1,21 @@
 /**
  * One server out of many, with a search box: what a `<select>` does, but typing filters by name,
  * customer and tags (like `ConnectionPicker`). ↑ ↓ to move, Invio to choose, Esc to close.
+ * Takes resources (`ConnectionConfig`) or servers (`ServerConfig`); `note` adds a grey word to a
+ * line (the investigations: «agenti spenti»).
  */
 import { ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { matchConn, type ConnectionConfig } from "../../lib/api";
 
-const label = (c: ConnectionConfig) => `${c.group ? `${c.group} · ` : ""}${c.name}`;
+type Item = { id: string; name: string; group: string; production?: boolean; tags: string[]; serverName?: string };
 
-export function ServerSelect({ connections, value, onChange, placeholder = "Scegli il server…" }: { connections: ConnectionConfig[]; value: string; onChange: (id: string) => void; placeholder?: string }) {
+const label = (c: Item) => `${c.group ? `${c.group} · ` : ""}${c.name}`;
+const matches = (c: Item, q: string) => {
+  const n = q.trim().toLowerCase();
+  return !n || [c.name, c.serverName ?? "", c.group, ...c.tags].some((s) => s.toLowerCase().includes(n));
+};
+
+export function ServerSelect<T extends Item>({ connections, value, onChange, placeholder = "Scegli il server…", note }: { connections: T[]; value: string; onChange: (id: string) => void; placeholder?: string; note?: (c: T) => string | undefined }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
@@ -16,7 +23,7 @@ export function ServerSelect({ connections, value, onChange, placeholder = "Sceg
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const current = connections.find((c) => c.id === value);
-  const shown = useMemo(() => connections.filter((c) => matchConn(c, q)), [connections, q]);
+  const shown = useMemo(() => connections.filter((c) => matches(c, q)), [connections, q]);
 
   useEffect(() => {
     setHi(0);
@@ -37,13 +44,13 @@ export function ServerSelect({ connections, value, onChange, placeholder = "Sceg
     const i = connections.findIndex((c) => c.id === value);
     setHi(i < 0 ? 0 : i);
   };
-  const pick = (c: ConnectionConfig) => {
+  const pick = (c: T) => {
     onChange(c.id);
     setOpen(false);
   };
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative" data-server-select={value}>
       {open ? (
         <div className="field flex items-center gap-1.5 py-1">
           <Search className="size-3.5 shrink-0 text-zinc-500" />
@@ -79,6 +86,7 @@ export function ServerSelect({ connections, value, onChange, placeholder = "Sceg
       ) : (
         <button type="button" className="field flex w-full items-center gap-2 text-left" onClick={openList}>
           <span className={`flex-1 truncate ${current ? "" : "text-zinc-500"}`}>{current ? label(current) : placeholder}</span>
+          {current && note?.(current) && <span className="shrink-0 text-xs text-zinc-500">{note(current)}</span>}
           {current?.production && <span className="rounded bg-red-600 px-1 text-[10px] font-bold text-white">PROD</span>}
           <ChevronDown className="size-3.5 shrink-0 text-zinc-500" />
         </button>
@@ -98,6 +106,7 @@ export function ServerSelect({ connections, value, onChange, placeholder = "Sceg
               }}
             >
               <span className="flex-1 truncate">{label(c)}</span>
+              {note?.(c) && <span className={`shrink-0 text-xs ${i === hi ? "text-sky-100" : "text-zinc-500"}`}>{note(c)}</span>}
               {c.production && <span className={`rounded px-1 text-[10px] font-bold ${i === hi ? "bg-white text-red-700" : "bg-red-600 text-white"}`}>PROD</span>}
             </li>
           ))}

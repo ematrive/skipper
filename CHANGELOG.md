@@ -10,6 +10,10 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 - **Prompt: Sistema, Analizza, modelli, regole ripetute, definizioni con @**. **Sistema** riordina la bozza in un prompt strutturato (obiettivo in apertura, poi solo le sezioni che servono, le lacune in «Domande aperte») e la mostra come differenze dal tuo testo: tieni la tua versione blocco per blocco e poi **Applica**. **Analizza** elenca fino a otto problemi dal più grave; un clic seleziona il punto nel testo. **Nuovo prompt** può partire da un modello (Bug, Nuova funzione, Modifica o refactoring, Indagine, o uno tuo salvato da **…**), col cursore sul primo punto da completare. Una regola scritta in tre o più prompt del progetto viene proposta per il `CLAUDE.md`, dove Skipper la aggiunge in fondo dopo la tua conferma (il commit resta a te). Con **@** si citano anche funzioni, classi e tipi del repository, con file e riga.
 - **Prompt liberi**: la pagina **Prompt**, nel menu di sinistra e in ⌘K, raccoglie i prompt non legati a un progetto, con controlli, suggerimenti di Claude, Intervista, Sistema, Analizza e modelli, anche con Multitasking spento. **Invia a Claude Code** li incolla in un Claude Code aperto nel Terminale di Questo Mac, dopo aver controllato che sia davvero in primo piano (servono il plugin di Accesso da Claude Code); se non ce n'è uno, **Apri Claude Code…** lo apre in una cartella a scelta. Con **… → Aggancia a un progetto** un prompt libero passa nella linguetta di un progetto di Multitasking, e **Rendi libero** lo riporta indietro. **Nuovo** in Note con il filtro Prompt apre la pagina Prompt.
 
+### Modificato
+
+- **Nuova indagine**: la tendina del server ha la ricerca, come quella delle Procedure: scrivi parte del nome, del cliente o di un tag e scegli con le frecce e Invio. «Agenti spenti» resta accanto ai server senza accesso degli agenti.
+
 ### Corretto
 
 - **Widget Claude nella barra del Mac**: torna a mostrare l'uso della sessione di 5 ore e della settimana. Claude Code ora scrive anche quanta parte del periodo è passata («1h 57m of 5h», «day 3 of 7») e Skipper non riconosceva più le righe dei limiti.

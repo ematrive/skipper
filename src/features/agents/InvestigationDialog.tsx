@@ -20,6 +20,7 @@ import { braveOn, useBrave } from "../../lib/brave";
 import { LOCAL_ID } from "../local/LocalWorkspace";
 import { openBraveReport } from "../terminal/BravePanel";
 import { GmailPicker } from "./GmailPicker";
+import { ServerSelect } from "../sinlog/ServerSelect";
 import { INVESTIGATIONS_CHANGED } from "../../lib/teamInvestigations";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -531,23 +532,16 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
           <div className="mb-3 grid gap-3 sm:grid-cols-[1fr_2fr]">
             <div>
               <span className={label}>Server</span>
-              <select
-                className="field"
+              <ServerSelect
+                connections={servers}
                 value={server}
-                onChange={(e) => {
-                  setServer(e.target.value);
+                placeholder="Scegli…"
+                note={(s) => (s.agents ? undefined : "agenti spenti")}
+                onChange={(id) => {
+                  setServer(id);
                   setApp("");
-                }}>
-                <option value="">Scegli…</option>
-                {servers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.group ? `${s.group} › ` : ""}
-                    {s.name}
-                    {s.production ? " (PROD)" : ""}
-                    {s.agents ? "" : " — agenti spenti"}
-                  </option>
-                ))}
-              </select>
+                }}
+              />
               {apps.length > 1 && (
                 <>
                   <span className={`${label} mt-2`}>App Laravel</span>
