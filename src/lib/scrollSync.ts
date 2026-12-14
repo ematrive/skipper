@@ -2,6 +2,11 @@
  * Editor and Markdown preview side by side («Affiancato») scroll together: the line at the top of
  * the editor is matched with the preview's blocks (`<Markdown lineMarks>`, `data-line`), in both
  * directions. At the end of one, the other goes to its end too; without blocks, in proportion.
+ *
+ * Who leads is the pane the user last acted on (wheel, pointer, touch, keys, focus), not a time
+ * window: the following pane can scroll by itself much later (CodeMirror measuring the lines it has
+ * just drawn and correcting its scrollTop, trackpad inertia), and taking that for the user's scroll
+ * pulled the preview back up while it was being scrolled down.
  */
 import { useEffect } from "react";
 import type { EditorView } from "@codemirror/view";
@@ -43,13 +48,12 @@ export function useScrollSync(view: EditorView | null, preview: HTMLElement | nu
   useEffect(() => {
     if (!on || !view || !preview) return;
     const editor = view.scrollDOM;
-    /** The pane being scrolled by the user: the other one's scroll event is the echo, skipped. */
-    let driver: "editor" | "preview" | null = null;
-    let frame = 0;
-    const release = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => requestAnimationFrame(() => (driver = null)));
-    };
+    /** The pane the user is acting on: only its scrolls move the other one. */
+    let driver: "editor" | "preview" = "editor";
+    const lead = (d: typeof driver) => () => (driver = d);
+    const inputs = ["wheel", "pointerdown", "touchstart", "keydown", "focusin"] as const;
+    const toEditor = lead("editor");
+    const toPreview = lead("preview");
     /** Height of the editor's top edge in the document (`documentTop` moves with the scroll). */
     const topInDoc = () => editor.getBoundingClientRect().top - view.documentTop;
     /** Line (fractional, 0-based) at the top of the editor. */
@@ -69,9 +73,7 @@ export function useScrollSync(view: EditorView | null, preview: HTMLElement | nu
     };
 
     const fromEditor = () => {
-      if (driver === "preview") return;
-      driver = "editor";
-      release();
+      if (driver !== "editor") return;
       if (atEnd(editor)) return toEnd(preview);
       const m = marks(preview);
       if (!m.length) return void (preview.scrollTop = ratio(editor) * (preview.scrollHeight - preview.clientHeight));
@@ -81,9 +83,7 @@ export function useScrollSync(view: EditorView | null, preview: HTMLElement | nu
       );
     };
     const fromPreview = () => {
-      if (driver === "editor") return;
-      driver = "preview";
-      release();
+      if (driver !== "preview") return;
       if (atEnd(preview)) return toEnd(editor);
       const m = marks(preview);
       if (!m.length) return void (editor.scrollTop = ratio(preview) * (editor.scrollHeight - editor.clientHeight));
@@ -93,10 +93,17 @@ export function useScrollSync(view: EditorView | null, preview: HTMLElement | nu
       );
       editor.scrollTop = lineTop(line);
     };
+    for (const e of inputs) {
+      view.dom.addEventListener(e, toEditor, { passive: true });
+      preview.addEventListener(e, toPreview, { passive: true });
+    }
     editor.addEventListener("scroll", fromEditor, { passive: true });
     preview.addEventListener("scroll", fromPreview, { passive: true });
     return () => {
-      cancelAnimationFrame(frame);
+      for (const e of inputs) {
+        view.dom.removeEventListener(e, toEditor);
+        preview.removeEventListener(e, toPreview);
+      }
       editor.removeEventListener("scroll", fromEditor);
       preview.removeEventListener("scroll", fromPreview);
     };

@@ -171,6 +171,38 @@ await step("Note: etichette in una riga con «+N», «Fatto» solo sui Da fare, 
     await p.waitForTimeout(300);
     const top = await p.locator("article:visible").first().evaluate((a) => a.parentElement.scrollTop);
     if (top < 50) throw new Error(`l'anteprima non segue l'editor (scrollTop ${top})`);
+    // Wheel on the preview, with irregular pauses: it never goes back up by itself (the editor's late
+    // scrolls, CodeMirror measuring wrapped lines, must not pull it back).
+    await p.evaluate(() => {
+      const long = "Una riga lunga che va a capo più volte nell'editor stretto e cambia l'altezza stimata delle righe. ".repeat(6);
+      const n = window.__notes.find((x) => x.id === "n-lunga");
+      n.body = Array.from({ length: 160 }, (_, i) => (i % 10 === 0 ? `## Sezione ${i / 10}` : i % 3 ? long : `Riga ${i}.`)).join("\n\n");
+      n.updatedAt = new Date().toISOString();
+      (window.__ev?.["notes:changed"] || []).forEach((h) => window.__cbs[h]?.({ event: "notes:changed", id: 1, payload: "n-lunga" }));
+    });
+    await p.waitForTimeout(400);
+    const prev = p.locator("article:visible").first();
+    const prevTop = () => prev.evaluate((a) => a.parentElement.scrollTop);
+    await prev.evaluate((a) => (a.parentElement.scrollTop = 0));
+    await p.waitForTimeout(200);
+    const box = await prev.boundingBox();
+    await p.mouse.move(box.x + box.width / 2, box.y + 200);
+    let last = await prevTop();
+    for (let i = 0; i < 40; i++) {
+      await p.mouse.wheel(0, 40 + ((i * 37) % 80));
+      await p.waitForTimeout([5, 16, 40, 80][i % 4]);
+      const now = await prevTop();
+      if (now < last - 1) throw new Error(`l'anteprima risale da sola (${last} → ${now}, passo ${i})`);
+      last = now;
+    }
+    if (last < 500) throw new Error(`la rotella non scorre l'anteprima (${last})`);
+    await p.waitForTimeout(400);
+    if ((await prevTop()) < last - 1) throw new Error(`l'anteprima risale da sola dopo lo scorrimento (${last} → ${await prevTop()})`);
+    // Back to the editor (focus, as Vai alla riga and the search do): the preview follows again.
+    await p.locator(".cm-content:visible").first().focus();
+    await p.locator(".cm-scroller:visible").first().evaluate((el) => (el.scrollTop = 0));
+    await p.waitForTimeout(300);
+    if ((await prevTop()) > 120) throw new Error(`dopo il fuoco nell'editor l'anteprima non lo segue (${await prevTop()})`);
     if (process.env.SHOTS) await p.screenshot({ path: `${shots}/note-affiancato.png` });
   } else console.log("   Affiancato non disponibile a questa larghezza: scorrimento non controllato");
 });

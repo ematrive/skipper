@@ -4,6 +4,10 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+### Corretto
+
+- **Affiancato nei Markdown e nelle Note**: scorrendo l'anteprima verso il basso, a volte risaliva un po' da sola. Ora testo e anteprima si seguono solo dal pannello che stai usando.
+
 ## [1.50.0] - 2026-12-14
 
 ### Aggiunto
