@@ -352,7 +352,7 @@ pub async fn push(repo: &Repo, key: &TeamKey, me: &str, list: &mut Vec<HelpReque
 // ---------------------------------------------------------------- classification
 
 /// Claude's answer.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
 pub struct Triage {
     pub assistenza: bool,
@@ -602,8 +602,22 @@ pub async fn ingest(state: &AppState, team: Option<&Team>, offline: bool, me: &s
                         continue;
                     }
                     asked += 1;
-                    match classify(m.clone(), servers.clone(), None).await {
-                        Ok((text, t)) => create(team, request_from(&m, &text, t, &servers, me)).await?,
+                    // A mail in the Gmail conversation of an investigation of this Mac (taken «Da
+                    // Gmail», without a request): the request is born tied to it.
+                    let inv = investigation_of_thread(state, &m.thread_id).await;
+                    let solved = inv.as_ref().filter(|i| i.status == "chiusa").map(|i| i.title.clone());
+                    match classify(m.clone(), servers.clone(), solved).await {
+                        Ok((text, t)) => {
+                            let mut r = request_from(&m, &text, t.clone(), &servers, me);
+                            if let Some(i) = &inv {
+                                tie(&mut r, i, &t, me);
+                            }
+                            let r = create(team, r).await?;
+                            if let Some(i) = inv {
+                                tied(state, i, &r).await;
+                            }
+                            r
+                        }
                         Err(e) => {
                             // Not marked as seen: tried again at the next look (3 times).
                             log::warn!("classificazione della mail «{}» non riuscita: {e:#}", m.subject);
@@ -713,6 +727,81 @@ async fn create(team: Option<&Team>, mut r: HelpRequest) -> Result<HelpRequest> 
         }
         CasResult::Conflict(None) => {}
     }
+    Ok(r)
+}
+
+/// The investigation of this Mac whose Gmail conversation is `thread` and that has no request yet.
+async fn investigation_of_thread(state: &AppState, thread: &str) -> Option<crate::mcp::investigate::Investigation> {
+    if thread.is_empty() {
+        return None;
+    }
+    crate::mcp::investigate::list(state, None).await.ok()?.into_iter().find(|i| i.gmail_thread.as_deref() == Some(thread) && i.request.is_none())
+}
+
+/// A new request tied to the investigation of its conversation: taken by whoever has it open;
+/// on a closed one a thank-you stays solved, anything else waits again.
+fn tie(r: &mut HelpRequest, inv: &crate::mcp::investigate::Investigation, t: &Triage, me: &str) {
+    r.support = true;
+    r.investigation = Some(inv.id.clone());
+    r.server_id = Some(inv.server_id.clone());
+    r.server_name = inv.server_name.clone();
+    if inv.status == "chiusa" {
+        if t.assistenza {
+            r.status = PENDING.into();
+        } else {
+            r.status = RESOLVED.into();
+            r.closing_reply = Some(one_line(&t.riassunto, 200)).filter(|s| !s.is_empty()).unwrap_or_else(|| "ringrazia".into());
+        }
+    } else {
+        r.status = TAKEN.into();
+        r.taken_by = me.to_string();
+        r.taken_at = stamp();
+    }
+}
+
+/// The investigation knows its request (closing it solves the request), and the history says so.
+async fn tied(state: &AppState, mut inv: crate::mcp::investigate::Investigation, r: &HelpRequest) {
+    if r.investigation.as_deref() != Some(inv.id.as_str()) {
+        return;
+    }
+    inv.request = Some(r.id.clone());
+    inv.team_dirty = true;
+    let text = if r.closing_reply.is_empty() { format!("Collegata la richiesta di assistenza «{}»", r.title) } else { format!("Risposta del cliente: {}", r.closing_reply) };
+    inv.events.push(crate::mcp::investigate::Event { at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true), text });
+    if let Err(e) = crate::mcp::investigate::put(state, &inv).await {
+        log::warn!("indagine {} non collegata alla richiesta {}: {e:#}", inv.id, r.id);
+    }
+}
+
+/// «Unisci a…» an investigation without a request (taken «Da Gmail» or written by hand): the
+/// request is tied to it, and solved if the investigation is closed.
+pub async fn attach(state: &AppState, team: Option<&Team>, id: &str, investigation: &str) -> Result<HelpRequest> {
+    let inv = crate::mcp::investigate::get(state, investigation).await.context("indagine inesistente")?;
+    if inv.request.as_deref().is_some_and(|x| x != id) {
+        bail!("l'indagine «{}» ha già la sua richiesta di assistenza: unisci questa a quella", inv.title);
+    }
+    let (iid, sid, sname, closed) = (inv.id.clone(), inv.server_id.clone(), inv.server_name.clone(), inv.status == "chiusa");
+    let r = change(state, team, id, move |r, me| {
+        if r.investigation.as_deref().is_some_and(|x| x != iid) {
+            bail!("questa richiesta ha già un'altra indagine");
+        }
+        if r.status == MERGED {
+            bail!("la richiesta è già unita a un'altra");
+        }
+        if closed {
+            r.status = RESOLVED.into();
+        } else {
+            take(r, me)?;
+        }
+        r.support = true;
+        r.investigation = Some(iid.clone());
+        r.server_id = Some(sid.clone());
+        r.server_name = sname.clone();
+        Ok(())
+    })
+    .await?;
+    tied(state, inv, &r).await;
+    crate::team::investigations::publish(state, investigation).await;
     Ok(r)
 }
 
@@ -974,6 +1063,7 @@ pub async fn helpdesk_update(app: AppHandle, state: tauri::State<'_, AppState>, 
     let r = match (action.as_str(), into) {
         ("merge", Some(into)) => merge(&state, team.as_ref(), &id, &into).await?,
         ("merge", None) => return Err(anyhow!("manca la richiesta a cui unirla").into()),
+        ("attach", _) => attach(&state, team.as_ref(), &id, investigation.as_deref().ok_or_else(|| anyhow!("manca l'indagine"))?).await?,
         _ => apply(&state, team.as_ref(), &id, &action, investigation).await?,
     };
     let _ = app.emit(EVENT, Changes::default());

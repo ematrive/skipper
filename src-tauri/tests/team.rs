@@ -182,6 +182,7 @@ async fn helpdesk_requests_between_two_macs() {
         date: Some(chrono::Utc::now()),
         automatic: false,
         thread_key: None,
+        ..Default::default()
     };
     let asked = Arc::new(AtomicUsize::new(0));
     let counter = asked.clone();
@@ -193,7 +194,7 @@ async fn helpdesk_requests_between_two_macs() {
                 anyhow::bail!("Claude non risponde");
             }
             if m.message_id.starts_with("grazie") {
-                assert_eq!(solved.as_deref(), Some("M12: lavoro 58796 mancante"), "Claude is told which solved request it replies to");
+                assert!(solved.is_some(), "Claude is told which solved request (or closed investigation) it replies to");
                 return Ok(("Grazie, ora va.".to_string(), Triage { assistenza: false, riassunto: "Conferma che ora funziona".into(), ..Default::default() }));
             }
             Ok((
@@ -303,6 +304,50 @@ async fn helpdesk_requests_between_two_macs() {
     assert!(!mine.iter().any(|r| r.id == offline_id));
     assert!(!archive.join("req").join(format!("{offline_id}.json")).exists());
 
+    // A reply in the Gmail conversation of a closed investigation taken «Da Gmail» (no request):
+    // the request is born tied to it, and a thank-you is solved at once.
+    use connector_lib::mcp::investigate::{self, InvestigationInput};
+    let input = |thread: &str, status: &str| InvestigationInput {
+        id: None,
+        server_id: prod.clone(),
+        title: "Cambio password".into(),
+        text: "Come cambio la password di Loris?".into(),
+        mask: true,
+        sent_text: "Come cambio la password di Loris?".into(),
+        guide: String::new(),
+        status: Some(status.into()),
+        outcome: None,
+        reply: None,
+        tone: None,
+        images: None,
+        gmail_thread: Some(thread.into()),
+        request: None,
+        app: None,
+    };
+    let inv = investigate::save(&mario, input("t-inv", "chiusa")).await.unwrap();
+    let mut thanks = mail("g-m10", "grazie2@vega.example", "z1@vega.example", "francesca@vega.example");
+    thanks.thread_id = "t-inv".into();
+    let (c, _) = helpdesk::ingest(&mario, Some(&tm), false, "Mario", "example.com", vec![thanks], classify).await.unwrap();
+    assert!(c.new.is_empty(), "no pill: {c:?}");
+    let mine: Vec<HelpRequest> = mario.store.get_setting("helpdesk.requests").await.unwrap().unwrap();
+    let r = mine.iter().find(|r| r.investigation.as_deref() == Some(inv.id.as_str())).expect("tied to the investigation");
+    assert_eq!((r.status.as_str(), r.server_id.as_deref()), ("risolta", Some(prod.as_str())));
+    let inv = investigate::get(&mario, &inv.id).await.unwrap();
+    assert_eq!(inv.request.as_deref(), Some(r.id.as_str()));
+    assert!(inv.events.iter().any(|e| e.text.starts_with("Risposta del cliente")), "{:?}", inv.events);
+
+    // «Unisci a…» an investigation without a request: tied, solved if closed, taken if open.
+    let (c, _) = helpdesk::ingest(&mario, Some(&tm), false, "Mario", "example.com", vec![mail("g-m11", "z2@vega.example", "z2@vega.example", "giorgio@vega.example")], classify).await.unwrap();
+    assert!(c.new.len() == 1 && c.new[0].investigation.is_none(), "{c:?}");
+    let loose = c.new[0].id.clone();
+    let closed = investigate::save(&mario, input("t-altro", "chiusa")).await.unwrap();
+    let r = helpdesk::attach(&mario, Some(&tm), &loose, &closed.id).await.unwrap();
+    assert_eq!((r.status.as_str(), r.investigation.as_deref()), ("risolta", Some(closed.id.as_str())));
+    assert_eq!(investigate::get(&mario, &closed.id).await.unwrap().request.as_deref(), Some(loose.as_str()));
+    let open_inv = investigate::save(&mario, input("t-terzo", "aperta")).await.unwrap();
+    let err = helpdesk::attach(&mario, Some(&tm), &loose, &open_inv.id).await.unwrap_err().to_string();
+    assert!(err.contains("già un'altra indagine"), "{err}");
+
     // Without a team: only on this Mac.
     let solo = mac("solo").await;
     let (c, _) = helpdesk::ingest(&solo, None, false, "Solo", "example.com", vec![mail("g-s1", "b1@vega.example", "b1@vega.example", "luca@vega.example")], classify).await.unwrap();
@@ -362,6 +407,7 @@ async fn helpdesk_sequels_and_merge() {
         date: Some(chrono::Utc::now()),
         automatic: false,
         thread_key: thread.and_then(|t| google::thread_key(&b64(t))),
+        ..Default::default()
     };
     let asked = Arc::new(AtomicUsize::new(0));
     let counter = asked.clone();

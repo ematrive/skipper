@@ -142,7 +142,15 @@ Le mail dei clienti all'indirizzo di assistenza del team (un gruppo Google, per 
 - c'è una richiesta dello stesso mittente con lo stesso oggetto, o con l'oggetto che continua con altre parole (contano almeno due parole, «R:», «I:» e simili non contano);
 - oppure la mail fa parte della stessa conversazione di Outlook, anche con un oggetto diverso.
 
-Se l'oggetto è del tutto diverso («Ecco il file»), **Unisci a…**, nella pillola o nella Home, la unisce a mano a un'altra richiesta degli ultimi 7 giorni (prima quelle dello stesso cliente): le sue mail si contano nella richiesta scelta e la richiesta unita sparisce per tutti. Anche le risposte successive alla mail unita vanno lì. Non si unisce una richiesta che ha già un'indagine: si unisce l'altra a lei. L'indagine di una richiesta con più conversazioni legge tutte le mail da Gmail, in ordine di arrivo, con i loro allegati.
+Se l'oggetto è del tutto diverso («Ecco il file»), **Unisci a…**, nella pillola o nella Home, la unisce a mano a un'altra richiesta degli ultimi 7 giorni (prima quelle dello stesso cliente): le sue mail si contano nella richiesta scelta e la richiesta unita sparisce per tutti. Anche le risposte successive alla mail unita vanno lì. Non si unisce una richiesta che ha già un'indagine: si unisce l'altra a lei.
+
+**Unisci a…** propone anche le **indagini** degli ultimi 7 giorni che non hanno una richiesta di assistenza, sul server della richiesta (su tutti, se il server non è stato riconosciuto): per esempio un'indagine presa [Da Gmail](#da-gmail) o scritta a mano, quando il cliente risponde nella stessa conversazione. La richiesta si collega all'indagine. Se l'indagine è chiusa diventa risolta, se è aperta la prendi tu, e nella storia dell'indagine compare «Collegata la richiesta di assistenza…». Le indagini che hanno già la loro richiesta non sono nell'elenco: si raggiungono unendo alla loro richiesta.
+
+Spesso non serve farlo a mano. Una mail che arriva nel thread Gmail di un'indagine presa Da Gmail sul tuo Mac nasce già collegata a quell'indagine: se l'indagine è chiusa, un ringraziamento è subito risolto e una nuova domanda la rimette in attesa. Se invece un collega l'ha già classificata prima del tuo Mac, la colleghi con Unisci a…
+
+Una richiesta tornata in attesa che ha già un'indagine (il cliente ha riscritto dopo la chiusura) ha nella pillola **Indagine**, che la apre, al posto di Unisci a…, e **La prendo io** riapre la stessa indagine invece di una nuova.
+
+L'indagine di una richiesta con più conversazioni legge tutte le mail da Gmail, in ordine di arrivo, con i loro allegati.
 
 Se l'archivio non è raggiungibile (VPN spenta), le richieste nuove si classificano lo stesso e la pillola compare sul tuo Mac; vanno al team quando l'archivio torna, e se nel frattempo un collega aveva già classificato la stessa mail vale la sua. **La prendo io**, **Lascia** e **Non è assistenza** invece servono l'archivio: senza, Skipper lo dice e non prenota niente.
 

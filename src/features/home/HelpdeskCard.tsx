@@ -54,7 +54,7 @@ export function HelpdeskCard() {
                   La prendo io
                 </button>
               )}
-              {(r.status === "presa" || r.status === "risolta") && (
+              {(r.status === "presa" || r.status === "risolta" || !!r.investigation) && (
                 <button className="shrink-0 text-xs text-sky-600 hover:underline" onClick={() => openInvestigation(r.investigation ? { id: r.investigation } : { request: r })} title={r.investigation ? "Apri l'indagine" : "Avvia l'indagine su questa richiesta"}>
                   Indagine
                 </button>

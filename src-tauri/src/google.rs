@@ -702,9 +702,11 @@ pub async fn connected_email() -> Option<String> {
 /// One message found by a search, with the headers that tie together the copies of the same
 /// mail in different mailboxes (a group sends one copy to each colleague: same Message-ID,
 /// different Gmail ids).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct MailMeta {
     pub id: String,
+    /// Gmail's conversation in this mailbox (an investigation «Da Gmail» remembers it).
+    pub thread_id: String,
     pub message_id: String,
     /// The first message of the conversation (References, else In-Reply-To, else itself).
     pub root_id: String,
@@ -787,6 +789,7 @@ pub fn meta_from(id: &str, m: &Value, group: &str) -> MailMeta {
         date: msg_date(m),
         automatic: (!auto.is_empty() && auto != "no") || matches!(precedence.as_str(), "bulk" | "junk" | "auto_reply") || !header(m, "X-Autoreply").is_empty() || !header(m, "X-Autorespond").is_empty(),
         id: id.to_string(),
+        thread_id: m["threadId"].as_str().unwrap_or("").to_string(),
         message_id,
         root_id,
         from,

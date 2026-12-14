@@ -7,7 +7,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink, Inbox, Loader2, Mail, Minimize2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { helpdeskApi, toAppError, type HelpRequest } from "../../lib/api";
+import { helpdeskApi, investigationApi, toAppError, type HelpRequest, type Investigation } from "../../lib/api";
 import { formDialog } from "../../lib/dialog";
 import { gmailSearch, inEvidence, mergeTargets, putHelpRequest, reloadHelpdesk, useHelpdesk, waiting } from "../../lib/helpdesk";
 import { ago } from "../../lib/newsText";
@@ -34,7 +34,8 @@ export async function takeRequest(r: HelpRequest) {
   try {
     const t = await helpdeskApi.update(r.id, "take");
     putHelpRequest(t);
-    openInvestigation({ request: t });
+    // A customer who wrote again after the investigation: the same one, not a new one.
+    openInvestigation(t.investigation ? { id: t.investigation } : { request: t });
   } catch (e) {
     notify(`Richiesta di assistenza: ${toAppError(e).message}`, "warn");
   }
@@ -49,19 +50,37 @@ export async function changeRequest(r: HelpRequest, action: "release" | "dismiss
   }
 }
 
-/** «Unisci a…»: the customer wrote again (another subject, the forgotten attachment): `r` becomes part of a request chosen here. */
+/** Investigations of the last 7 days without a helpdesk request (taken «Da Gmail» or written by
+ *  hand): a request can join them too. The ones with a request are reached through it. */
+async function investigationTargets(r: HelpRequest, now = Date.now()): Promise<Investigation[]> {
+  const all = await investigationApi.list(r.serverId ?? undefined).catch(() => [] as Investigation[]);
+  return all.filter((i) => !i.request && now - Date.parse(i.updatedAt || i.created) < 7 * 86_400_000).sort((a, b) => (b.updatedAt || b.created).localeCompare(a.updatedAt || a.created));
+}
+
+/** «Unisci a…»: the customer wrote again (another subject, the forgotten attachment, a reply to
+ *  an investigation): `r` becomes part of a request, or of an investigation, chosen here. */
 export async function mergeRequest(r: HelpRequest, list: HelpRequest[]) {
   const targets = mergeTargets(list, r);
-  if (!targets.length) return notify("Nessun'altra richiesta degli ultimi 7 giorni a cui unirla", "info");
-  const when = (x: HelpRequest) => new Date(x.received).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const invs = await investigationTargets(r);
+  if (!targets.length && !invs.length) return notify("Nessun'altra richiesta né indagine degli ultimi 7 giorni a cui unirla", "info");
+  const when = (d: string) => new Date(d).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const options = [
+    ...invs.map((i) => ({ value: `inv:${i.id}`, label: `Indagine ${i.status}: ${i.serverName}: ${i.title} · ${when(i.created)}` })),
+    ...targets.map((x) => ({ value: x.id, label: `${x.serverName || x.fromDomain}: ${x.title} · ${x.from} · ${when(x.received)}` })),
+  ];
   const v = await formDialog({
     title: `Unisci «${r.title}»`,
-    body: "Le sue mail diventano parte della richiesta scelta, che le conta e le passa all'indagine; questa sparisce per tutti.",
-    fields: [{ name: "into", label: "Alla richiesta", value: targets[0]!.id, options: targets.map((x) => ({ value: x.id, label: `${x.serverName || x.fromDomain}: ${x.title} · ${x.from} · ${when(x)}` })) }],
+    body: "A una richiesta: le sue mail diventano parte di quella, che le conta e le passa all'indagine, e questa sparisce per tutti. A un'indagine senza richiesta (presa Da Gmail o scritta a mano): la richiesta si collega all'indagine, e se l'indagine è chiusa è risolta.",
+    fields: [{ name: "into", label: "Unisci a", value: options[0]!.value, options }],
     confirmLabel: "Unisci",
   });
   if (!v?.into) return;
   try {
+    if (v.into.startsWith("inv:")) {
+      const t = await helpdeskApi.update(r.id, "attach", v.into.slice(4));
+      reloadHelpdesk();
+      return notify(t.status === "risolta" ? "Collegata all'indagine chiusa: risolta per tutti" : "Collegata all'indagine e presa da te");
+    }
     const t = await helpdeskApi.merge(r.id, v.into);
     reloadHelpdesk();
     notify(`Unita a «${t.title}»`);
@@ -187,7 +206,11 @@ export function HelpdeskPills() {
             <button className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 hover:bg-white/30" disabled={busy === r.id} onClick={() => void act(r, () => changeRequest(r, "dismiss", "Segnata come «non è assistenza» per tutti"))} title="Non è una richiesta di assistenza: sparisce per tutti (si ripristina dalla Home)">
               Non è assistenza
             </button>
-            {mergeTargets(list, r, now).length > 0 && (
+            {r.investigation ? (
+              <button className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 hover:bg-white/30" onClick={() => openInvestigation({ id: r.investigation! })} title="Il cliente ha riscritto dopo l'indagine: aprila">
+                Indagine
+              </button>
+            ) : (
               <button className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 hover:bg-white/30" disabled={busy === r.id} onClick={() => void act(r, () => mergeRequest(r, list))} title="Il cliente ha riscritto (per esempio con l'allegato dimenticato): questa mail va in un'altra richiesta">
                 Unisci a…
               </button>
