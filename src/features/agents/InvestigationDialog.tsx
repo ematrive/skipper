@@ -10,8 +10,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AGENT_NAMES, agentApi, api, googleApi, helpdeskApi, investigationApi, toAppError, type ConnectionConfig, type GmailThread, type HelpRequest, type Investigation, type ReplyTone, type ServerConfig } from "../../lib/api";
 import { ALL_APPS, laravelApps } from "../laravel/apps";
-import { PUBLIC_DOMAINS, putHelpRequest, requestOfThread, useHelpdesk } from "../../lib/helpdesk";
-import { gmailSearch } from "../helpdesk/HelpdeskPills";
+import { gmailSearch, PUBLIC_DOMAINS, putHelpRequest, requestOfThread, useHelpdesk } from "../../lib/helpdesk";
 import { notify } from "../../lib/notify";
 import { confirmDialog } from "../../lib/dialog";
 import { confirmProd } from "../../lib/prodConfirm";
@@ -291,10 +290,11 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
   // The tone used with this customer last time, until chosen here.
   useEffect(() => {
     if (toneTouched) return;
-    const t = rememberedTone(srv);
-    if (t) setTone(t);
+    setTone(rememberedTone(srv) ?? "lei");
   }, [srv, toneTouched]);
-  const linkedRequest = request ?? threadRequest ?? (existing?.request ? (helpdesk.find((r) => r.id === existing.request) ?? null) : null);
+  // Still waiting (a colleague may have taken it since the mail was chosen): else not linked.
+  const liveThreadRequest = threadRequest ? (helpdesk.find((r) => r.id === threadRequest.id && r.status === "attesa") ?? null) : null;
+  const linkedRequest = request ?? liveThreadRequest ?? (existing?.request ? (helpdesk.find((r) => r.id === existing.request) ?? null) : null);
   const mailLink = gmail ? gmailLink(gmail) : linkedRequest ? gmailSearch(linkedRequest) : null;
   const apps = useMemo(() => (srv ? laravelApps(srv, conns.filter((c) => c.serverId === srv.id)) : []), [srv, conns]);
   // The app named in the report (one only), until the user chooses.
@@ -478,15 +478,18 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
     const target = servers.find((s) => s.id === server);
     // Also on a second server of the same customer (prod and test): Claude chooses among them.
     if (mailDomain && target) void learnDomain(target, mailDomain);
-    const toLink = request ?? threadRequest;
+    const toLink = request ?? liveThreadRequest;
     if (toLink && !existing?.request)
       await helpdeskApi.update(toLink.id, "link", inv.id).then(putHelpRequest, (e) => notify(`Richiesta di assistenza: ${toAppError(e).message}`, "warn"));
     setExisting(inv);
     setShotsDirty(false);
     if (srv && toneTouched) rememberTone(srv, tone);
     try {
-      if (guide.trim() && guide !== defaultGuide) localStorage.setItem(GUIDE_KEY, guide);
-      else localStorage.removeItem(GUIDE_KEY);
+      // Only a guide changed here: an old investigation's own guide is not a choice for the next ones.
+      if (!existing || guide !== existing.guide) {
+        if (guide.trim() && guide !== defaultGuide) localStorage.setItem(GUIDE_KEY, guide);
+        else localStorage.removeItem(GUIDE_KEY);
+      }
     } catch {
       /* not remembered */
     }
@@ -818,7 +821,7 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
               <TonePills tone={tone} onChange={chooseTone} />
               <span className="text-[11px] text-zinc-500">
                 l'agente scrive la bozza con questa formalità; Skipper la ricorda per {srv?.group.trim() ? `«${srv.group.trim()}»` : "il cliente"}
-                {threadRequest ? ` · la richiesta di assistenza «${threadRequest.title}» si collega all'indagine` : ""}
+                {liveThreadRequest ? ` · la richiesta di assistenza «${liveThreadRequest.title}» si collega all'indagine` : ""}
               </span>
             </div>
           )}

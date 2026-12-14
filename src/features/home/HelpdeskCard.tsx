@@ -3,10 +3,10 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink, Inbox, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { helpdeskApi, type HelpRequest } from "../../lib/api";
-import { useHelpdesk } from "../../lib/helpdesk";
+import { gmailSearch, useHelpdesk } from "../../lib/helpdesk";
 import { ago } from "../../lib/newsText";
 import { openInvestigation } from "../agents/InvestigationDialog";
-import { changeRequest, gmailSearch, mergeRequest, takeRequest } from "../helpdesk/HelpdeskPills";
+import { changeRequest, mergeRequest, takeRequest } from "../helpdesk/HelpdeskPills";
 
 const STATUS: Record<HelpRequest["status"], string> = { attesa: "in attesa", presa: "presa", scartata: "non è assistenza", risolta: "risolta", unita: "unita" };
 /** Taken and solved ones stay here for a week; the waiting ones until someone takes them. */

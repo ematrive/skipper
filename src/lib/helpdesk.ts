@@ -66,6 +66,9 @@ export function mergeTargets(l: HelpRequest[], r: HelpRequest, now = Date.now())
     .sort((a, b) => Number(same(b)) - Number(same(a)) || b.received.localeCompare(a.received));
 }
 
+/** Gmail search for the mail of a request (the same for everyone: by Message-ID). */
+export const gmailSearch = (r: HelpRequest) => `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(`rfc822msgid:${r.messageId}`)}`;
+
 /** The waiting request a Gmail thread belongs to (one of its Message-IDs is the request's, a
  *  reply or one of its other conversations): an investigation started «Da Gmail» solves it. */
 export function requestOfThread(l: HelpRequest[], messageIds: string[]) {

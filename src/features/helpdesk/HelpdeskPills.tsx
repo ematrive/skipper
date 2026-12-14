@@ -9,7 +9,7 @@ import { ExternalLink, Inbox, Loader2, Mail, Minimize2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { helpdeskApi, toAppError, type HelpRequest } from "../../lib/api";
 import { formDialog } from "../../lib/dialog";
-import { inEvidence, mergeTargets, putHelpRequest, reloadHelpdesk, useHelpdesk, waiting } from "../../lib/helpdesk";
+import { gmailSearch, inEvidence, mergeTargets, putHelpRequest, reloadHelpdesk, useHelpdesk, waiting } from "../../lib/helpdesk";
 import { ago } from "../../lib/newsText";
 import { notify } from "../../lib/notify";
 import { useFloatSide } from "../../lib/webpages";
@@ -20,7 +20,6 @@ const HIDDEN_KEY = "connector:helpdeskHidden";
 const REDUCED_KEY = "connector:helpdeskReduced";
 export const OPEN_EVENT = "connector:helpdesk-open";
 
-export const gmailSearch = (r: HelpRequest) => `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(`rfc822msgid:${r.messageId}`)}`;
 
 function loadHidden(): string[] {
   try {
