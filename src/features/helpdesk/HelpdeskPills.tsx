@@ -65,8 +65,9 @@ export async function mergeRequest(r: HelpRequest, list: HelpRequest[]) {
   if (!targets.length && !invs.length) return notify("Nessun'altra richiesta né indagine degli ultimi 7 giorni a cui unirla", "info");
   const when = (d: string) => new Date(d).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const options = [
-    ...invs.map((i) => ({ value: `inv:${i.id}`, label: `Indagine ${i.status}: ${i.serverName}: ${i.title} · ${when(i.created)}` })),
+    // The requests first: the likeliest (same sender, same thread) is the one proposed.
     ...targets.map((x) => ({ value: x.id, label: `${x.serverName || x.fromDomain}: ${x.title} · ${x.from} · ${when(x.received)}` })),
+    ...invs.map((i) => ({ value: `inv:${i.id}`, label: `Indagine ${i.status}: ${i.serverName}: ${i.title} · ${when(i.created)}` })),
   ];
   const v = await formDialog({
     title: `Unisci «${r.title}»`,
