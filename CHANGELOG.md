@@ -4,6 +4,8 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.50.0] - 2026-12-14
+
 ### Aggiunto
 
 - **Pagina Assistenza**: nel menu di sinistra e in ⌘K, una lista sola con tutte le indagini di tutti i server e le richieste di assistenza senza indagine. Si filtra per testo, tipo, stato (con il filtro rapido **in attesa**), cliente, server, periodo e «solo le mie». Un clic apre l'indagine o le azioni della richiesta. Nella Home e nella Panoramica del server, **Tutte…** apre la pagina già filtrata, e accanto alla voce del menu c'è il numero delle richieste in attesa.
