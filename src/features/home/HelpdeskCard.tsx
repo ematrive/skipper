@@ -42,6 +42,7 @@ export function HelpdeskCard() {
               <span className="min-w-0 flex-1 truncate">
                 {r.urgent && r.status === "attesa" && <span className="mr-1 font-semibold text-red-600">urgente</span>}
                 <b>{r.serverName || r.fromDomain}</b>: {r.title}
+                {r.status === "risolta" && r.closingReply && <span className="text-zinc-500"> · il cliente ha risposto: «{r.closingReply}»</span>}
               </span>
               <span className="shrink-0 text-xs text-zinc-500">
                 {STATUS[r.status]}
@@ -56,6 +57,11 @@ export function HelpdeskCard() {
               {(r.status === "presa" || r.status === "risolta") && (
                 <button className="shrink-0 text-xs text-sky-600 hover:underline" onClick={() => openInvestigation(r.investigation ? { id: r.investigation } : { request: r })} title={r.investigation ? "Apri l'indagine" : "Avvia l'indagine su questa richiesta"}>
                   Indagine
+                </button>
+              )}
+              {r.status === "risolta" && r.closingReply && (
+                <button className="shrink-0 text-xs text-sky-600 hover:underline" onClick={() => void changeRequest(r, "restore", "Rimessa in attesa per tutti")} title="Claude ha preso la risposta del cliente per un ringraziamento: se chiede altro, rimettila in attesa">
+                  Rimetti in attesa
                 </button>
               )}
               {r.status === "presa" && !r.investigation && (

@@ -185,9 +185,17 @@ async fn helpdesk_requests_between_two_macs() {
     };
     let asked = Arc::new(AtomicUsize::new(0));
     let counter = asked.clone();
-    let classify_fn = move |_m: MailMeta, _s: Vec<ServerConfig>| -> futures::future::BoxFuture<'static, anyhow::Result<(String, Triage)>> {
+    // A reply to a solved request whose Message-ID starts with «grazie» is a thank-you; «rotto»: Claude fails.
+    let classify_fn = move |m: MailMeta, _s: Vec<ServerConfig>, solved: Option<String>| -> futures::future::BoxFuture<'static, anyhow::Result<(String, Triage)>> {
         counter.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async {
+        Box::pin(async move {
+            if m.message_id.starts_with("rotto") {
+                anyhow::bail!("Claude non risponde");
+            }
+            if m.message_id.starts_with("grazie") {
+                assert_eq!(solved.as_deref(), Some("M12: lavoro 58796 mancante"), "Claude is told which solved request it replies to");
+                return Ok(("Grazie, ora va.".to_string(), Triage { assistenza: false, riassunto: "Conferma che ora funziona".into(), ..Default::default() }));
+            }
             Ok((
                 "Buongiorno, il lavoro 58796 della M12 non è in export_jobs. Luca, 333 1234567".to_string(),
                 Triage { assistenza: true, server: "Orione prod".into(), sicurezza: "media".into(), titolo: "M12: lavoro 58796 mancante".into(), riassunto: "Lavoro non arrivato".into(), ..Default::default() },
@@ -237,6 +245,30 @@ async fn helpdesk_requests_between_two_macs() {
     let (c, _) = helpdesk::ingest(&mario, Some(&tm), false, "Mario", "example.com", vec![mail("g-m3", "a3@vega.example", "a1@vega.example", "luca@vega.example")], classify).await.unwrap();
     assert_eq!(c.new.len(), 1, "reopened: {c:?}");
     assert_eq!(c.new[0].messages, 3);
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "Claude read the reply to the solved request");
+
+    // Solved again, then only a thank-you, seen by both Macs: it stays solved, no pill, Claude asked once.
+    helpdesk::apply(&anna, Some(&ta), &id, "link", Some("inv-1".into())).await.unwrap();
+    helpdesk::apply(&anna, Some(&ta), &id, "resolve", None).await.unwrap();
+    helpdesk::ingest(&mario, Some(&tm), false, "Mario", "example.com", vec![], classify).await.unwrap();
+    let (c, _) = helpdesk::ingest(&mario, Some(&tm), false, "Mario", "example.com", vec![mail("g-m8", "grazie1@vega.example", "a1@vega.example", "luca@vega.example")], classify).await.unwrap();
+    assert!(c.new.is_empty(), "a thank-you is not a new request: {c:?}");
+    let (c, _) = helpdesk::ingest(&anna, Some(&ta), false, "Anna", "example.com", vec![mail("g-a8", "grazie1@vega.example", "a1@vega.example", "luca@vega.example")], classify).await.unwrap();
+    assert!(c.new.is_empty(), "{c:?}");
+    assert_eq!(asked.load(Ordering::SeqCst), 3, "the second Mac does not ask Claude again");
+    let mine: Vec<HelpRequest> = anna.store.get_setting("helpdesk.requests").await.unwrap().unwrap();
+    let r = mine.iter().find(|r| r.id == id).unwrap();
+    assert_eq!((r.status.as_str(), r.messages, r.closing_reply.as_str()), ("risolta", 4, "Conferma che ora funziona"), "{r:?}");
+
+    // Claude does not answer: it waits again, as before.
+    let (c, _) = helpdesk::ingest(&mario, Some(&tm), false, "Mario", "example.com", vec![mail("g-m9", "rotto1@vega.example", "a1@vega.example", "luca@vega.example")], classify).await.unwrap();
+    assert_eq!(c.new.len(), 1, "not read: reopened {c:?}");
+    assert!(c.new[0].closing_reply.is_empty());
+    // «Rimetti in attesa» of a solved one (Claude was wrong) clears what the customer replied.
+    helpdesk::apply(&mario, Some(&tm), &id, "resolve", None).await.unwrap();
+    let r = helpdesk::apply(&mario, Some(&tm), &id, "restore", None).await.unwrap();
+    assert!(r.status == "attesa" && r.closing_reply.is_empty(), "{r:?}");
+    let asked_so_far = asked.load(Ordering::SeqCst);
 
     // Automatic mails and our own never start a request; nothing asked to Claude.
     let mut auto = mail("g-m4", "x1@news.it", "x1@news.it", "news@news.it");
@@ -244,7 +276,7 @@ async fn helpdesk_requests_between_two_macs() {
     let own = mail("g-m5", "y1@example.com", "y1@example.com", "luca@example.com");
     let (c, _) = helpdesk::ingest(&mario, Some(&tm), false, "Mario", "example.com", vec![auto, own], classify).await.unwrap();
     assert!(c.new.is_empty());
-    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert_eq!(asked.load(Ordering::SeqCst), asked_so_far);
 
     // VPN off: Mario classifies a new mail by himself (the pill shows), Anna does it in the
     // archive meanwhile; back online the archive's copy wins. A reply to a request already in
@@ -260,7 +292,7 @@ async fn helpdesk_requests_between_two_macs() {
     let mine: Vec<HelpRequest> = mario.store.get_setting("helpdesk.requests").await.unwrap().unwrap();
     let r = mine.iter().find(|r| r.id == offline_id).unwrap();
     assert!(!r.dirty && r.rev.is_some() && r.classified_by == "Anna", "{r:?}");
-    assert_eq!(mine.iter().find(|r| r.id == id).unwrap().messages, 4, "the reply seen offline counted once back online");
+    assert_eq!(mine.iter().find(|r| r.id == id).unwrap().messages, 6, "the reply seen offline counted once back online");
 
     // Older than 30 days: out of the archive and of the Macs.
     let mut old = mine.iter().find(|r| r.id == offline_id).unwrap().clone();
@@ -333,7 +365,7 @@ async fn helpdesk_sequels_and_merge() {
     };
     let asked = Arc::new(AtomicUsize::new(0));
     let counter = asked.clone();
-    let classify_fn = move |m: MailMeta, _s: Vec<ServerConfig>| -> futures::future::BoxFuture<'static, anyhow::Result<(String, Triage)>> {
+    let classify_fn = move |m: MailMeta, _s: Vec<ServerConfig>, _solved: Option<String>| -> futures::future::BoxFuture<'static, anyhow::Result<(String, Triage)>> {
         counter.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move { Ok(("Ci sono ordini VH nei job.".to_string(), Triage { assistenza: true, titolo: m.subject.clone(), ..Default::default() })) })
     };

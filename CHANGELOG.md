@@ -7,6 +7,7 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 ### Aggiunto
 
 - **Indagini: risposta al cliente**. La bozza di risposta non è più dentro l'Esito: ha un suo campo, **Risposta al cliente**, con **Copia** e **Copia e apri in Gmail**, che copia la bozza e apre la conversazione del cliente (o la mail della richiesta di assistenza). Le pillole **Lei · Tu · Voi** scelgono la formalità: l'agente scrive la bozza così, e Skipper ricorda la scelta per cliente. **Rigenera** fa riscrivere la bozza a Claude con la formalità scelta, partendo da segnalazione ed esito; nelle indagini vecchie **Genera la bozza** la ricava dall'esito.
+- **Richieste da helpdesk: il «grazie» del cliente non riapre la richiesta**. Quando il cliente risponde a una richiesta risolta, Claude legge la risposta. Un ringraziamento o una conferma la lascia risolta, senza pillola né notifica: nella Home compare «il cliente ha risposto: «…»», con **Rimetti in attesa** se Claude si è sbagliato, e la risposta va nella storia dell'indagine. Una nuova domanda o un problema che resta la rimette in attesa come prima.
 - **Indagini Da Gmail e richieste di assistenza**: se la mail presa con «Da Gmail» è di una richiesta di assistenza in attesa, l'indagine la prende e la collega, e chiudendo l'indagine la richiesta si segna risolta per tutti, come per quelle avviate con «La prendo io».
 
 ## [1.49.0] - 2026-12-13

@@ -539,6 +539,8 @@ export interface HelpRequest {
   status: "attesa" | "presa" | "scartata" | "risolta" | "unita";
   /** Message-IDs of the customer's replies (and of the mails joined in). */
   followups: string[];
+  /** Solved, and the customer replied only to thank or confirm: Claude's one line on it (it stays solved). */
+  closingReply?: string;
   /** First Message-IDs of its other conversations (joined with «Unisci a…»). */
   roots?: string[];
   /** `unita`: the request it was joined to. */

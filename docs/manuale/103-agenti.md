@@ -158,7 +158,11 @@ Quando un collega prende una richiesta, la sua pillola sparisce anche da te e co
 - quelle prese, con chi e **Indagine** per aprirla;
 - quelle risolte negli ultimi 7 giorni.
 
-**Non assistenza** mostra le mail scartate, con **È assistenza** per correggere Claude. Nella barra laterale un numero ambra accanto al server dice quante richieste aspettano; il clic mostra le pillole. Chiudendo l'indagine, che la chiuda l'agente o tu dal menu **aperta / chiusa**, la richiesta diventa **risolta**. Se poi il cliente risponde nella stessa conversazione, torna in attesa e la pillola ricompare.
+**Non assistenza** mostra le mail scartate, con **È assistenza** per correggere Claude. Nella barra laterale un numero ambra accanto al server dice quante richieste aspettano; il clic mostra le pillole. Chiudendo l'indagine, che la chiuda l'agente o tu dal menu **aperta / chiusa**, la richiesta diventa **risolta**. Se poi il cliente risponde nella stessa conversazione, Claude legge la risposta:
+- un ringraziamento o una conferma («Grazie, cambio password eseguito») lascia la richiesta risolta, senza pillola né notifica. Nella Home, accanto alla richiesta, compare «il cliente ha risposto: «…»», e la risposta va anche nella storia dell'indagine. Se Claude si è sbagliato, **Rimetti in attesa** la riapre per tutti;
+- una nuova domanda, o il problema che c'è ancora, la rimette in attesa e la pillola ricompare. Succede lo stesso se Claude non riesce a leggerla.
+
+La risposta la legge un Mac solo per tutto il team.
 
 Nell'archivio del team vanno mittente (nome e dominio, non l'indirizzo), oggetto, testo mascherato, la classifica di Claude, chi l'ha presa e l'indagine. Le richieste si cancellano dopo 30 giorni.
 

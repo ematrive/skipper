@@ -110,6 +110,8 @@ pub struct HelpRequest {
     pub roots: Vec<String>,
     /// `unita`: the request it was joined to.
     pub merged_into: String,
+    /// Solved, and the customer replied only to thank or confirm (Claude's one line on it): it stays solved.
+    pub closing_reply: String,
     pub updated_at: String,
     /// This Mac only: the archive revision it matches.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -373,9 +375,16 @@ fn one_line(s: &str, max: usize) -> String {
 }
 
 /// What Claude reads: the mail and the servers (with their customer, tags, domains, notes).
-pub fn triage_context(m: &MailMeta, text: &str, servers: &[ServerConfig]) -> String {
+/// `solved`: the title of the solved request the mail replies to.
+pub fn triage_context(m: &MailMeta, text: &str, servers: &[ServerConfig], solved: Option<&str>) -> String {
     let dom = domain(&m.address);
-    let mut s = format!("Mittente: {} (dominio {dom})\nOggetto: {}\n\nTesto:\n{}\n\nServer in Skipper:\n", m.name, m.subject, crate::ai::cap(text, TEXT_MAX).0);
+    let mut s = format!("Mittente: {} (dominio {dom})\nOggetto: {}\n\nTesto:\n{}\n\n", m.name, m.subject, crate::ai::cap(text, TEXT_MAX).0);
+    if let Some(t) = solved {
+        s.push_str(&format!(
+            "Questa mail risponde a una richiesta di assistenza già risolta: «{t}». È assistenza solo se il cliente dice che il problema c'è ancora, ne segnala un altro o chiede qualcosa; ringraziamenti e conferme che è tutto a posto non lo sono. Nel riassunto scrivi in una riga cosa risponde il cliente.\n\n"
+        ));
+    }
+    s.push_str("Server in Skipper:\n");
     for v in servers {
         s.push_str(&format!(
             "- {} | workspace: {} | tag: {} | domini: {} | {}note: {}\n",
@@ -441,8 +450,9 @@ pub fn request_from(m: &MailMeta, text: &str, t: Triage, servers: &[ServerConfig
 // ---------------------------------------------------------------- the background look
 
 /// Gives the new text of a mail and Claude's answer, from the servers of this Mac (`ingest`
-/// takes it so that it can be tried without Gmail and Claude).
-pub type Classifier<'a> = &'a (dyn Fn(MailMeta, Vec<ServerConfig>) -> futures::future::BoxFuture<'static, Result<(String, Triage)>> + Send + Sync);
+/// takes it so that it can be tried without Gmail and Claude). The third argument: the title of
+/// the solved request the mail replies to (a thank-you leaves it solved).
+pub type Classifier<'a> = &'a (dyn Fn(MailMeta, Vec<ServerConfig>, Option<String>) -> futures::future::BoxFuture<'static, Result<(String, Triage)>> + Send + Sync);
 
 /// Classifications failed per Gmail message: after 3 the message is left alone until restart.
 static FAILS: LazyLock<std::sync::Mutex<std::collections::HashMap<String, u32>>> = LazyLock::new(Default::default);
@@ -504,11 +514,11 @@ async fn tick(app: &AppHandle) -> Result<()> {
     let query = format!("{{deliveredto:{group} list:{group} to:{group} cc:{group}}} newer_than:2d");
     let metas = google::search_messages(&query, 40, &skip, &group).await?;
     let model = s.model.clone();
-    let classify = move |m: MailMeta, servers: Vec<ServerConfig>| -> futures::future::BoxFuture<'static, Result<(String, Triage)>> {
+    let classify = move |m: MailMeta, servers: Vec<ServerConfig>, solved: Option<String>| -> futures::future::BoxFuture<'static, Result<(String, Triage)>> {
         let model = model.clone();
         Box::pin(async move {
             let text = google::message_text(&m.id).await.unwrap_or_default();
-            let answer = crate::ai::ask_text(crate::ai::AiRequest { task: crate::ai::AiTask::MailTriage, context: triage_context(&m, &text, &servers), question: None, model, mask: true, truncated: false }).await?;
+            let answer = crate::ai::ask_text(crate::ai::AiRequest { task: crate::ai::AiTask::MailTriage, context: triage_context(&m, &text, &servers, solved.as_deref()), question: None, model, mask: true, truncated: false }).await?;
             Ok((text, parse_triage(&answer)?))
         })
     };
@@ -592,7 +602,7 @@ pub async fn ingest(state: &AppState, team: Option<&Team>, offline: bool, me: &s
                         continue;
                     }
                     asked += 1;
-                    match classify(m.clone(), servers.clone()).await {
+                    match classify(m.clone(), servers.clone(), None).await {
                         Ok((text, t)) => create(team, request_from(&m, &text, t, &servers, me)).await?,
                         Err(e) => {
                             // Not marked as seen: tried again at the next look (3 times).
@@ -614,11 +624,28 @@ pub async fn ingest(state: &AppState, team: Option<&Team>, offline: bool, me: &s
         }
         // A reply of the customer in a conversation already known (or a later mail of it).
         if !ours {
+            // On a solved request: Claude reads it, and a thank-you leaves it solved (not seen
+            // yet by any Mac: the first one decides). Not read: it waits again, as before.
+            let mut thanks: Option<String> = None;
+            if let Some(l) = local.as_ref().filter(|r| r.status == RESOLVED && r.message_id != m.message_id && !r.followups.contains(&m.message_id)) {
+                if asked >= PER_LOOK {
+                    continue;
+                }
+                asked += 1;
+                match classify(m.clone(), servers.clone(), Some(l.title.clone())).await {
+                    Ok((_, t)) if !t.assistenza => thanks = Some(one_line(&t.riassunto, 200)).filter(|s| !s.is_empty()).or_else(|| Some("ringrazia".into())),
+                    Ok(_) => {}
+                    Err(e) => log::warn!("risposta del cliente a «{}» non classificata, rimessa in attesa: {e:#}", l.title),
+                }
+            }
+            let added = std::sync::atomic::AtomicBool::new(false);
             let at = m.date.map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)).unwrap_or_else(stamp);
             let msg = m.message_id.clone();
             let root = m.root_id.clone();
             let key = m.thread_key.clone();
-            change(state, team, &id, move |r, _| {
+            let (thanks2, added2) = (thanks.clone(), &added);
+            let r = change(state, team, &id, move |r, _| {
+                added2.store(false, std::sync::atomic::Ordering::SeqCst);
                 // A sequel in another conversation: its replies come here too.
                 if request_id(&root) != r.id && !r.roots.contains(&root) {
                     r.roots.push(root.clone());
@@ -630,19 +657,32 @@ pub async fn ingest(state: &AppState, team: Option<&Team>, offline: bool, me: &s
                     return Ok(());
                 }
                 r.followups.push(msg.clone());
+                added2.store(true, std::sync::atomic::Ordering::SeqCst);
                 r.messages = 1 + r.followups.len() as u32;
                 if at > r.last_at {
                     r.last_at = at.clone();
                 }
-                // The customer writes again on a solved one: it waits again.
+                // The customer writes again on a solved one: it waits again, unless only to thank.
                 if r.status == RESOLVED {
-                    r.status = PENDING.into();
-                    r.taken_by.clear();
-                    r.taken_at.clear();
+                    if let Some(t) = &thanks2 {
+                        r.closing_reply = t.clone();
+                    } else {
+                        r.status = PENDING.into();
+                        r.taken_by.clear();
+                        r.taken_at.clear();
+                        r.closing_reply.clear();
+                    }
                 }
                 Ok(())
             })
             .await?;
+            // In the history of its investigation too (only by the Mac that counted the reply).
+            if let (Some(t), Some(inv)) = (&thanks, &r.investigation)
+                && added.load(std::sync::atomic::Ordering::SeqCst)
+                && r.status == RESOLVED
+            {
+                crate::mcp::investigate::note(state, inv, &format!("Risposta del cliente: {t}")).await;
+            }
         }
         seen.push(m.id);
     }
@@ -772,6 +812,7 @@ pub async fn apply(state: &AppState, team: Option<&Team>, id: &str, action: &str
         "restore" => {
             change(state, team, id, |r, _| {
                 r.status = PENDING.into();
+                r.closing_reply.clear();
                 r.support = true;
                 r.dismissed_by.clear();
                 r.taken_by.clear();
