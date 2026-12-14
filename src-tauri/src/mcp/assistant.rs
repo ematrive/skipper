@@ -532,6 +532,7 @@ pub async fn call<H: Host>(host: &H, a: &AssistantSession, name: &str, args: &Va
         }
         n if crate::worklog::tool::NAMES.contains(&n) => return Ok(text(crate::worklog::tool::call(state, name, args).await?)),
         n if crate::news::tool::NAMES.contains(&n) => return Ok(text(crate::news::tool::call(state, name, args).await?)),
+        n if super::history::NAMES.contains(&n) => return Ok(text(super::history::call(state, name, args).await?)),
         _ => {}
     }
     // The same switches as «Accesso da Claude Code»: what the user has open, the procedures.
@@ -843,7 +844,7 @@ mod tests {
         // Every tool that touches a server names it.
         for t in &d {
             let n = t["name"].as_str().unwrap();
-            if !matches!(n, "servers" | "manual_search" | "manual_read" | "notes_search" | "note_read" | "note_write" | OPEN_TEXT | "current_context" | "terminals_list" | "terminal_read" | "texts_list" | "text_read" | "worklog_hours" | "worklog_mark_registered" | "worklog_exclude" | "memory_update" | "news_read" | "news_categories") && !n.starts_with("dashboard_") && !n.starts_with("my_api_") {
+            if !matches!(n, "servers" | "manual_search" | "manual_read" | "notes_search" | "note_read" | "note_write" | OPEN_TEXT | "current_context" | "terminals_list" | "terminal_read" | "texts_list" | "text_read" | "worklog_hours" | "worklog_mark_registered" | "worklog_exclude" | "memory_update" | "news_read" | "news_categories" | "investigation_search" | "investigation_read" | "helpdesk_requests") && !n.starts_with("dashboard_") && !n.starts_with("my_api_") {
                 assert_eq!(t["inputSchema"]["required"][0], "server", "{n}");
             }
         }

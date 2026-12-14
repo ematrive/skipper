@@ -566,6 +566,8 @@ export const helpdeskApi = {
   settings: () => invoke<HelpdeskSettings>("helpdesk_settings"),
   saveSettings: (settings: HelpdeskSettings) => invoke<void>("helpdesk_save_settings", { settings }),
   list: () => invoke<HelpRequest[]>("helpdesk_list"),
+  /** The requests and, with `old`, the history of the last year (read from the team's archive). */
+  history: (old: boolean) => invoke<HelpRequest[]>("helpdesk_history", { old }),
   check: () => invoke<void>("helpdesk_check"),
   update: (id: string, action: "take" | "release" | "dismiss" | "restore" | "link" | "attach", investigation?: string) => invoke<HelpRequest>("helpdesk_update", { id, action, investigation: investigation ?? null, into: null }),
   /** «Unisci a…»: `id` is the same request as `into` (it takes its mails, `id` leaves the lists). */

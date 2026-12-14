@@ -282,6 +282,29 @@ const shots = {
     await d.locator("input[type=file]").setInputFiles(path.join(root, "docs/manuale/img/interfaccia.jpg"));
     await pause(p, 900);
   },
+  async assistenza(p) {
+    // The requests are read at start: set before loading the page again.
+    await p.addInitScript(() => {
+      const h = (n) => new Date(Date.now() - n * 3600_000).toISOString();
+      const inv = (id, serverId, serverName, title, status, hours, outcome, extra = {}) => ({ id, serverId, serverName, title, status, created: h(hours), updatedAt: h(hours), text: "", sentText: title, mask: true, guide: "", outcome, reply: "", tone: "", images: [], events: [], by: "", published: false, remote: false, ...extra });
+      window.__inv = [
+        inv("i1", "srvA", "demo produzione", "Ordine ORD-2026-1182 ancora «in lavorazione»", "aperta", 3, ""),
+        inv("i2", "srvA", "demo produzione", "Cambio password degli operatori", "chiusa", 30, "Spiegato il Reset Password dal menu della scheda utente; nessuna correzione", { request: "r9" }),
+        inv("i3", "srvA", "demo produzione", "Pezzi della M2 fermi in dashboard", "chiusa", 120, "Lock Redis production:line2 rimasto dopo il riavvio: tolto, job ripartiti", { by: "Anna", remote: true }),
+        inv("i4", "srvA", "demo produzione", "Export verso il gestionale in errore", "chiusa", 500, "Token API scaduto: rinnovato e job falliti rilanciati"),
+      ];
+      const req = (id, title, status, hours, from, summary, extra = {}) => ({ id, messageId: `${id}@cliente-demo.it`, received: h(hours), lastAt: h(hours), from, fromDomain: "cliente-demo.it", subject: title, title, summary, text: summary, support: true, serverId: "srvA", serverName: "demo produzione", confidence: "alta", alternatives: [], urgent: false, messages: 1, followups: [], status, mergedInto: "", classifiedBy: "mario", takenBy: "", takenAt: "", investigation: null, dismissedBy: "", updatedAt: h(hours), dirty: false, ...extra });
+      window.__hd = [
+        req("r1", "Etichette del magazzino stampate due volte", "attesa", 1, "Giulia Verdi", "Ogni etichetta del reparto spedizioni esce doppia da stamattina", { urgent: true }),
+        req("r2", "Richiesta nuovo utente per il turno di notte", "attesa", 5, "Luca Neri", "Chiede un utente per il nuovo operatore del turno di notte"),
+        req("r3", "Newsletter fornitore", "scartata", 26, "Fornitore Srl", "Offerta commerciale", { support: false }),
+      ];
+    });
+    await p.reload();
+    await p.getByText("Demo MySQL").first().waitFor();
+    await p.getByRole("button", { name: "Assistenza" }).first().click();
+    await pause(p, 700);
+  },
   async home(p) {
     for (const name of ["Broker MQTT", "Report", "Demo Redis"]) {
       await p.locator("nav").getByText(name, { exact: true }).first().click();

@@ -22,6 +22,7 @@ export const CopyProfilesView = lazyView(() => import("./tools/CopyProfiles").th
 export const HelpView = lazyView(() => import("./help/HelpView").then((m) => m.HelpView));
 export const PasswordsView = lazyView(() => import("./passwords/PasswordsView").then((m) => m.PasswordsView));
 export const McpView = lazyView(() => import("./mcp/McpView").then((m) => m.McpView));
+export const AssistanceView = lazyView(() => import("./helpdesk/AssistanceView").then((m) => m.AssistanceView));
 export const NewsView = lazyView(() => import("./news/NewsView").then((m) => m.NewsView));
 export const NotesView = lazyView(() => import("./notes/NotesView").then((m) => m.NotesView));
 export const SettingsView = lazyView(() => import("./settings/SettingsView").then((m) => m.SettingsView));

@@ -2,11 +2,11 @@
  * Tools that can be shown side by side («Affianca»): one instance each, so never on both sides.
  * Their pane id is `tool:<name>`.
  */
-import { BookmarkCheck, Diff, GitCompare, HelpCircle, KeyRound, LayoutDashboard, Layers, ListChecks, MessageSquareText, Newspaper, NotebookPen, Plug, ScrollText, SquareTerminal, type LucideIcon } from "lucide-react";
+import { BookmarkCheck, LifeBuoy, Diff, GitCompare, HelpCircle, KeyRound, LayoutDashboard, Layers, ListChecks, MessageSquareText, Newspaper, NotebookPen, Plug, ScrollText, SquareTerminal, type LucideIcon } from "lucide-react";
 
 export const TOOL_PREFIX = "tool:";
 
-export type SplitTool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "passwords" | "notes" | "prompts" | "news" | "mcp";
+export type SplitTool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "passwords" | "notes" | "prompts" | "assistance" | "news" | "mcp";
 
 export const SPLIT_TOOLS: { id: SplitTool; label: string; icon: LucideIcon; words: string }[] = [
   { id: "procedures", label: "Procedure", icon: ListChecks, words: "procedura runbook passi" },
@@ -20,6 +20,7 @@ export const SPLIT_TOOLS: { id: SplitTool; label: string; icon: LucideIcon; word
   { id: "passwords", label: "Password", icon: KeyRound, words: "password segreti" },
   { id: "notes", label: "Note", icon: NotebookPen, words: "note appunti cose da fare riunioni promemoria" },
   { id: "prompts", label: "Prompt", icon: MessageSquareText, words: "prompt claude code agenti ai istruzioni" },
+  { id: "assistance", label: "Assistenza", icon: LifeBuoy, words: "assistenza helpdesk indagini richieste clienti segnalazioni" },
   { id: "news", label: "Notizie", icon: Newspaper, words: "notizie news feed rss giornali specchietto" },
   { id: "mcp", label: "Servizi MCP", icon: Plug, words: "mcp strumenti servizi task ore" },
   { id: "help", label: "Guida", icon: HelpCircle, words: "guida manuale aiuto" },

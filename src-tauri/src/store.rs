@@ -1384,7 +1384,7 @@ impl Store {
 
     /// Newest first.
     pub async fn list_investigations(&self, server_id: Option<&str>) -> Result<Vec<serde_json::Value>> {
-        let rows = sqlx::query("SELECT data FROM investigations WHERE (? IS NULL OR server_id = ?) ORDER BY updated_at DESC LIMIT 500")
+        let rows = sqlx::query("SELECT data FROM investigations WHERE (? IS NULL OR server_id = ?) ORDER BY updated_at DESC LIMIT 5000")
             .bind(server_id)
             .bind(server_id)
             .fetch_all(&self.pool)

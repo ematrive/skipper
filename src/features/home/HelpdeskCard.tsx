@@ -4,6 +4,7 @@ import { ExternalLink, Inbox, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { helpdeskApi, type HelpRequest } from "../../lib/api";
 import { gmailSearch, useHelpdesk } from "../../lib/helpdesk";
+import { openAssistance } from "../../lib/assistance";
 import { ago } from "../../lib/newsText";
 import { openInvestigation } from "../agents/InvestigationDialog";
 import { changeRequest, mergeRequest, takeRequest } from "../helpdesk/HelpdeskPills";
@@ -26,8 +27,15 @@ export function HelpdeskCard() {
     <section className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" data-home-helpdesk>
       <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:border-zinc-800">
         <Inbox className="size-3.5" /> Richieste di assistenza
-        {waiting > 0 && <span className="rounded-full bg-violet-600 px-1.5 text-[10px] text-white normal-case">{waiting} in attesa</span>}
+        {waiting > 0 && (
+          <button className="rounded-full bg-violet-600 px-1.5 text-[10px] text-white normal-case hover:bg-violet-700" onClick={() => openAssistance({ kind: "req", status: "attesa", period: 0 })} title="Apri Assistenza con le sole richieste in attesa">
+            {waiting} in attesa
+          </button>
+        )}
         <div className="flex-1" />
+        <button className="font-medium normal-case hover:underline" onClick={() => openAssistance()} title="Tutte le indagini e le richieste, con i filtri">
+          Tutte…
+        </button>
         <button className="font-medium normal-case hover:underline" onClick={() => setOther(!other)} title="Le mail a helpdesk che Claude non ha considerato assistenza, o scartate a mano">
           {other ? "Richieste" : `Non assistenza (${aside.length})`}
         </button>

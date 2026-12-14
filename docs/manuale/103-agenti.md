@@ -111,7 +111,41 @@ Riaprendola puoi correggere il testo e **avviare di nuovo** un agente con lo ste
 
 La bozza non ha la firma: la aggiungi tu (o Gmail). Ricordati di salvare: **Salva** conserva bozza e formalità, anche per il team.
 
-**Riprendere un'indagine.** A un agente avviato dal menu Agente del terminale, senza passare da Nuova indagine, puoi chiedere di continuare un'indagine già in Skipper («riprendi l'indagine sugli ordini fermi»): la trova con `investigation_list` e si collega con `investigation_resume`. Se era chiusa, la riapre. Da lì scrive le note e chiude come se l'avessi avviata dal dialogo. `investigation_list` e `investigation_get` servono anche a cercare **casi simili** già risolti sullo stesso server.
+**Riprendere un'indagine.** A un agente avviato dal menu Agente del terminale, senza passare da Nuova indagine, puoi chiedere di continuare un'indagine già in Skipper («riprendi l'indagine sugli ordini fermi»): la trova con `investigation_list` e si collega con `investigation_resume`. Se era chiusa, la riapre. Da lì scrive le note e chiude come se l'avessi avviata dal dialogo. `investigation_list` e `investigation_get` servono anche a cercare **casi simili** già risolti sullo stesso server; per quelli di tutti i server vedi [Casi passati per gli agenti](#casi-passati-per-gli-agenti).
+
+### La pagina Assistenza
+
+**Assistenza**, nel menu di sinistra e in <kbd>⌘</kbd> <kbd>K</kbd>, raccoglie in una lista sola tutte le **indagini**, di tutti i server, e le **richieste di assistenza** che non hanno ancora un'indagine. Una richiesta che ha già un'indagine compare come quell'indagine, a meno che il cliente non abbia riscritto e sia tornata in attesa: allora c'è anche lei, con **Indagine** per aprirla. In alto ci sono le ultime cambiate. Il numero viola accanto alla voce del menu dice quante richieste sono in attesa.
+
+![La pagina Assistenza: richieste in attesa e indagini di tutti i server, con i filtri](img/assistenza.jpg)
+
+- Ogni riga dice cos'è: «indagine aperta / chiusa», con la prima riga dell'esito, oppure «richiesta in attesa / presa / risolta», con mittente e riassunto. «da helpdesk» segna le indagini nate da una richiesta.
+- **Filtri**, che Skipper ricorda:
+  - testo, cercato in titolo, segnalazione, esito, risposta, mittente e riassunto;
+  - tipo (indagini e richieste, solo indagini, solo richieste);
+  - stato (indagini aperte o chiuse; richieste in attesa, prese, risolte, non assistenza). Le mail che non sono assistenza compaiono solo con il filtro **non assistenza**;
+  - cliente e server;
+  - periodo (7 giorni, 30 giorni, 3 mesi, 1 anno, tutto);
+  - **Solo le mie**: le indagini aperte da te e le richieste prese da te.
+
+  **Togli i filtri** torna alla vista di serie.
+- Il pulsante **N in attesa** in alto mostra solo le richieste in attesa.
+- Un clic su un'indagine la apre. Un clic su una richiesta mostra il testo e le azioni della Home (La prendo io, Avvia l'indagine, Lascia, Non è assistenza, Rimetti in attesa, Unisci a…, Apri in Gmail).
+
+**Le richieste restano un anno.** Dopo 30 giorni una richiesta esce dal controllo che Skipper fa ogni 2 minuti e passa nello **storico** dell'archivio del team, dove resta fino a un anno. La pagina lo legge quando scegli un periodo più lungo di 30 giorni (la rotellina accanto al conteggio). Le richieste dello storico si leggono ma non si cambiano. Le indagini non scadono mai.
+
+Nella Home, il riquadro **Richieste di assistenza** mostra quelle in attesa, quelle prese senza un'indagine e le altre degli ultimi 7 giorni. **Tutte…** apre la pagina, e **N in attesa** la apre già filtrata. Nella Panoramica di un server, **Tutte…** accanto alle indagini apre la pagina filtrata su quel server.
+
+### Casi passati per gli agenti
+
+Gli agenti imparano dalle indagini già chiuse, di **tutti i server**:
+- **Nel brief** di ogni nuova indagine, Skipper aggiunge «Casi simili già chiusi»: fino a 5 indagini chiuse con parole in comune nella segnalazione, prima quelle dello stesso server e poi dello stesso cliente. Per ognuna ci sono titolo, server, data e la prima riga dell'esito. L'agente legge per prime quelle che sembrano lo stesso problema.
+- **Con gli strumenti di Skipper**, l'agente (sul server o Claude Code del Mac), l'Assistente e [Claude Code con l'accesso da Claude Code](#accesso-da-claude-code) possono:
+  - cercare in tutte le indagini (`investigation_search`, per parole, server, cliente, stato e data);
+  - leggerne una qualunque (`investigation_read`: segnalazione, esito, bozza di risposta, storia e la richiesta di assistenza da cui è nata);
+  - cercare tra le richieste di assistenza dell'ultimo anno (`helpdesk_requests`).
+
+Tutto è in sola lettura e con i dati personali mascherati. Le istruzioni dicono all'agente che i casi di altri clienti servono solo alla sua analisi e non vanno citati al cliente.
 
 ### Indagini condivise con il team
 
@@ -372,6 +406,8 @@ Sicurezza:
 | `investigation_note` | scrive una scoperta nella storia dell'[indagine](#nuova-indagine) su cui lavora |
 | `investigation_close` | chiude l'indagine su cui lavora con l'esito (causa, prove, correzioni) e, in `reply`, la bozza di risposta al cliente nella formalità del brief |
 | `investigation_list`, `investigation_get` | le indagini del server, anche dei colleghi: per trovare casi simili o l'indagine da riprendere |
+| `investigation_search`, `investigation_read` | le indagini di tutti i server, mascherate: casi simili già risolti presso altri clienti |
+| `helpdesk_requests` | le richieste di assistenza dell'ultimo anno (titolo, riassunto, testo mascherato, stato, server) |
 | `investigation_resume` | collega la sessione a un'indagine già in Skipper (la riapre se era chiusa) |
 
 Gli strumenti delle indagini scrivono solo in Skipper, mai sul server.

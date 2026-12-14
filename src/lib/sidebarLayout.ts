@@ -39,7 +39,7 @@ export interface SidebarLayout {
 }
 
 export const DEFAULT_LAYOUT: SidebarLayout = {
-  top: ["home", "local", "dashboard", "passwords", "notes", "prompts", "news", "projects"],
+  top: ["home", "assistance", "local", "dashboard", "passwords", "notes", "prompts", "news", "projects"],
   groups: [
     { id: "multi", tools: ["multi", "multicmd"] },
     { id: "compare", tools: ["diff", "datadiff", "profiles"] },

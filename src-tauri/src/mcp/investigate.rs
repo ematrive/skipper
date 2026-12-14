@@ -406,7 +406,7 @@ async fn other_apps(state: &AppState, session: &AgentSession) -> Vec<String> {
     server.laravel_apps(&resources).into_iter().filter(|a| a.path != mine).map(|a| format!("{} ({})", a.name, a.path)).collect()
 }
 
-pub fn brief(inv: &Investigation, session: &AgentSession, resources: &[String], others: &[String], shots: &[String]) -> String {
+pub fn brief(inv: &Investigation, session: &AgentSession, resources: &[String], others: &[String], shots: &[String], similar: &[String]) -> String {
     let title = if inv.mask { super::mask::free_text(&inv.title) } else { inv.title.clone() };
     let mut b = format!("# Indagine: {title}\n\n");
     b.push_str(&format!(
@@ -446,10 +446,16 @@ pub fn brief(inv: &Investigation, session: &AgentSession, resources: &[String], 
             b.push_str(&format!("- {s}\n"));
         }
     }
+    if !similar.is_empty() {
+        b.push_str("\n## Casi simili già chiusi\n\nIndagini chiuse con parole in comune (anche di altri server e clienti, mascherate): leggi con `investigation_read` quelle che sembrano lo stesso problema, prima di indagare. Non citarle al cliente. Altre con `investigation_search`.\n\n");
+        for s in similar {
+            b.push_str(&format!("- {s}\n"));
+        }
+    }
     b.push_str("\n## Come procedere\n\n");
     b.push_str(if inv.guide.trim().is_empty() { DEFAULT_GUIDE } else { inv.guide.trim() });
     b.push_str(&format!("\n\nNella bozza di risposta al cliente (`reply` di investigation_close) {}.", tone_words(&inv.tone)));
-    b.push_str("\n\n## Regole\n\n- È un server di produzione dei clienti: query selettive (WHERE, LIMIT, intervalli di tempo), niente comandi pesanti.\n- Non leggere file con password o token e non cercare credenziali: Skipper le ha già.\n- Nessuna modifica fuori da propose_sql, propose_redis e propose_file.\n- Le scoperte vanno nella storia con investigation_note; a indagine finita (o quando l'utente lo chiede) chiudila con investigation_close, l'esito in `outcome` e la bozza di risposta al cliente in `reply`. Casi simili già visti: investigation_list.\n");
+    b.push_str("\n\n## Regole\n\n- È un server di produzione dei clienti: query selettive (WHERE, LIMIT, intervalli di tempo), niente comandi pesanti.\n- Non leggere file con password o token e non cercare credenziali: Skipper le ha già.\n- Nessuna modifica fuori da propose_sql, propose_redis e propose_file.\n- Le scoperte vanno nella storia con investigation_note; a indagine finita (o quando l'utente lo chiede) chiudila con investigation_close, l'esito in `outcome` e la bozza di risposta al cliente in `reply`. Casi simili già visti: investigation_list (questo server), investigation_search e investigation_read (tutti i server), helpdesk_requests (le mail dei clienti).\n");
     if session.local {
         b.push_str("- Lavori dal Mac dell'utente: sul server arrivi solo con gli strumenti di Skipper; i comandi con `shell_exec` (quelli che non sono semplici letture li approva l'utente). Niente sudo se non serve davvero.\n");
     }
@@ -495,7 +501,8 @@ pub async fn brief_tool(state: &AppState, session: &AgentSession, args: &serde_j
     let shots: Vec<String> = inv.images.iter().enumerate().map(|(n, im)| format!("screenshot {} ({})", n + 1, file_name(n, im))).collect();
     let resources: Vec<String> = super::tools::resources(state, session).await.unwrap_or_default().iter().map(|c| format!("«{}» ({})", c.name, c.kind.label())).collect();
     let others = other_apps(state, session).await;
-    Ok((super::tools::Output { text: brief(&inv, session, &resources, &others, &shots), rows: None }, vec![]))
+    let similar = super::history::similar_lines(state, &inv).await;
+    Ok((super::tools::Output { text: brief(&inv, session, &resources, &others, &shots, &similar), rows: None }, vec![]))
 }
 
 /// Uploads the brief and the screenshots of `inv` to the session's folder on the server; returns
@@ -524,7 +531,8 @@ pub async fn upload<H: Host>(host: &H, session: &Arc<AgentSession>, inv: &Invest
     }
     let resources: Vec<String> = super::tools::resources(state, session).await.unwrap_or_default().iter().map(|c| format!("«{}» ({})", c.name, c.kind.label())).collect();
     let others = other_apps(state, session).await;
-    let text = brief(inv, session, &resources, &others, &shots);
+    let similar = super::history::similar_lines(state, inv).await;
+    let text = brief(inv, session, &resources, &others, &shots, &similar);
     let path = format!("{dir}/BRIEF.md");
     let w = session.ssh.exec_input(&super::launch::as_user(&format!("umask 077 && cat > {}", sh_quote(&path)), u), Some(text.as_bytes())).await?;
     if w.exit_code != Some(0) {

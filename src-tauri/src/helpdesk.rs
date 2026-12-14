@@ -29,8 +29,11 @@ const CACHE_KEY: &str = "helpdesk.requests";
 const SEEN_KEY: &str = "helpdesk.seen";
 /// Seconds between two looks at Gmail and the archive.
 const EVERY: i64 = 120;
-/// Requests older than this leave the archive and this Mac.
+/// Requests older than this leave the look every 2 minutes for the history (`reqold/`, `ARCHIVE_KEY`).
 const KEEP_DAYS: i64 = 30;
+/// The history keeps them this long.
+const ARCHIVE_DAYS: i64 = 365;
+const ARCHIVE_KEY: &str = "helpdesk.archive";
 const SEEN_MAX: usize = 3000;
 const TEXT_MAX: usize = 6000;
 const FORMAT: u32 = 1;
@@ -291,12 +294,16 @@ pub fn open(key: &TeamKey, env: &Envelope) -> Result<HelpRequest> {
     Ok(r)
 }
 
+fn older_than(r: &HelpRequest, days: i64) -> bool {
+    chrono::DateTime::parse_from_rfc3339(&r.received).is_ok_and(|d| chrono::Utc::now() - d.with_timezone(&chrono::Utc) > chrono::Duration::days(days))
+}
+
 fn too_old(r: &HelpRequest) -> bool {
-    chrono::DateTime::parse_from_rfc3339(&r.received).is_ok_and(|d| chrono::Utc::now() - d.with_timezone(&chrono::Utc) > chrono::Duration::days(KEEP_DAYS))
+    older_than(r, KEEP_DAYS)
 }
 
 /// The archive into the local copy: newer or not changed here wins; gone from the archive
-/// (expired) goes; too old leaves the archive.
+/// (expired) goes; too old moves to the history (`reqold/`), here too (`ingest`).
 pub async fn pull(repo: &Repo, key: &TeamKey, list: &mut Vec<HelpRequest>) -> Result<()> {
     let Some(entries) = repo.pull_req(None).await? else { return Ok(()) };
     let mut seen = HashSet::new();
@@ -308,9 +315,10 @@ pub async fn pull(repo: &Repo, key: &TeamKey, list: &mut Vec<HelpRequest>) -> Re
                 continue;
             }
         };
-        if too_old(&r) {
-            let _ = repo.write_req(&r.id, None, Expect::Rev(&e.rev)).await;
-            continue;
+        if too_old(&r)
+            && let Err(err) = repo.archive_req(&r.id).await
+        {
+            log::warn!("richiesta {} non spostata nello storico del team: {err:#}", r.id);
         }
         seen.insert(r.id.clone());
         match list.iter_mut().find(|l| l.id == r.id) {
@@ -347,6 +355,80 @@ pub async fn push(repo: &Repo, key: &TeamKey, me: &str, list: &mut Vec<HelpReque
     }
     list.retain(|l| !gone.contains(&l.id));
     Ok(())
+}
+
+// ---------------------------------------------------------------- history
+
+async fn load_history(state: &AppState) -> Vec<HelpRequest> {
+    state.store.get_setting(ARCHIVE_KEY).await.ok().flatten().unwrap_or_default()
+}
+
+/// Requests older than a month into the history of this Mac (its copy of `reqold/`).
+async fn to_history(state: &AppState, old: Vec<HelpRequest>) -> Result<()> {
+    let mut h = load_history(state).await;
+    for r in old {
+        upsert(&mut h, HelpRequest { rev: None, dirty: false, ..r });
+    }
+    h.retain(|r| !older_than(r, ARCHIVE_DAYS));
+    state.store.set_setting(ARCHIVE_KEY, Some(&h)).await
+}
+
+/// The history (older than a month, up to a year), read from `reqold/` of the team only for the
+/// files changed since the last time; the expired ones go, there and here.
+pub async fn history(state: &AppState, team: Option<&Team>) -> Result<Vec<HelpRequest>> {
+    let _g = HISTORY_LOCK.lock().await;
+    let mut h = load_history(state).await;
+    if let Some(t) = team {
+        match t.repo.list_reqold().await? {
+            Some(remote) => {
+                let ids: HashSet<&str> = remote.iter().map(|(id, _)| id.as_str()).collect();
+                let want: Vec<String> = remote.iter().filter(|(id, sha)| !h.iter().any(|r| r.id == *id && r.rev.as_deref() == Some(sha.as_str()))).map(|(id, _)| id.clone()).collect();
+                for e in t.repo.pull_reqold(&want).await? {
+                    match open(&t.key, &e.envelope) {
+                        Ok(r) => upsert(&mut h, HelpRequest { rev: Some(e.rev), dirty: false, ..r }),
+                        Err(err) => log::warn!("richiesta dello storico {} non leggibile: {err:#}", e.envelope.id),
+                    }
+                }
+                // Gone from the team's history (expired, deleted): here too; the ones moved here
+                // and not yet there (rev None) stay.
+                h.retain(|r| r.rev.is_none() || ids.contains(r.id.as_str()));
+            }
+            None => h.retain(|r| r.rev.is_none()),
+        }
+        for r in h.iter().filter(|r| older_than(r, ARCHIVE_DAYS) && r.rev.is_some()) {
+            if let Err(e) = t.repo.delete_reqold(&r.id).await {
+                log::warn!("richiesta {} non tolta dallo storico del team: {e:#}", r.id);
+            }
+        }
+    }
+    h.retain(|r| !older_than(r, ARCHIVE_DAYS));
+    state.store.set_setting(ARCHIVE_KEY, Some(&h)).await?;
+    Ok(h)
+}
+
+/// Only one read of the history at a time.
+static HISTORY_LOCK: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(Default::default);
+
+/// The requests of this Mac and, with `old`, the history: newest first.
+pub async fn all_requests(state: &AppState, old: bool) -> Vec<HelpRequest> {
+    let mut l = load(state).await;
+    if old {
+        let t = team(state).await;
+        let h = match history(state, t.as_ref()).await {
+            Ok(h) => h,
+            Err(e) => {
+                log::warn!("storico delle richieste non letto dal team: {e:#}");
+                load_history(state).await
+            }
+        };
+        for r in h {
+            if !l.iter().any(|x| x.id == r.id) {
+                l.push(r);
+            }
+        }
+    }
+    l.sort_by(|a, b| b.received.cmp(&a.received));
+    l
 }
 
 // ---------------------------------------------------------------- classification
@@ -561,7 +643,11 @@ pub async fn ingest(state: &AppState, team: Option<&Team>, offline: bool, me: &s
                 log::warn!("richieste non scritte nell'archivio del team: {e:#}");
             }
         }
-        list.retain(|r| !too_old(r));
+        let (old, recent): (Vec<_>, Vec<_>) = list.into_iter().partition(too_old);
+        list = recent;
+        if !old.is_empty() {
+            to_history(state, old).await?;
+        }
         save(state, &list).await?;
         before
     };
@@ -1048,6 +1134,12 @@ pub async fn helpdesk_list(state: tauri::State<'_, AppState>) -> CmdResult<Vec<H
     let mut l = load(&state).await;
     l.sort_by(|a, b| b.received.cmp(&a.received));
     Ok(l)
+}
+
+/// The requests and, with `old`, the history of the last year (from the team's archive).
+#[tauri::command]
+pub async fn helpdesk_history(state: tauri::State<'_, AppState>, old: bool) -> CmdResult<Vec<HelpRequest>> {
+    Ok(all_requests(&state, old).await)
 }
 
 /// Looks at Gmail and the archive now.

@@ -52,7 +52,7 @@ import type { SyncReport } from "./lib/api";
 import { DragGhost, setDropHandlers } from "./lib/dnd";
 import { CONNECTIONS_CHANGED, openQuickCopy, QuickCopyHost } from "./features/tools/QuickCopy";
 import { supports } from "./lib/capabilities";
-import { BoardView, BoardsView, ProjectsView, CopyProfilesView, DataDiffView, MultiCommandView, HelpView, MultiQueryView, McpView, NewsView, NotesView, PasswordsView, ProceduresView, ProdLogView, SchemaDiffView, SettingsView } from "./features/views";
+import { BoardView, BoardsView, ProjectsView, CopyProfilesView, DataDiffView, MultiCommandView, HelpView, MultiQueryView, McpView, AssistanceView, NewsView, NotesView, PasswordsView, ProceduresView, ProdLogView, SchemaDiffView, SettingsView } from "./features/views";
 import { PROCEDURES_EVENT } from "./features/procedures/procApi";
 import { MULTICMD_EVENT } from "./features/sinlog/multiCmdNav";
 import { hasLaravel } from "./features/laravel/apps";
@@ -82,7 +82,7 @@ const backstack = createBackstack();
 /** Narrowest pane of the side-by-side view, in px. */
 const MIN_PANE = 420;
 
-type Tool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "news" | "mcp" | "projects";
+type Tool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "assistance" | "news" | "mcp" | "projects";
 type View =
   | { mode: "edit"; conn: ConnectionConfig; copyFrom?: string }
   | { mode: "server"; server: ServerConfig; copyFrom?: string }
@@ -1527,6 +1527,8 @@ export default function App() {
         return <NotesView />;
       case "prompts":
         return <PromptsView />;
+      case "assistance":
+        return <AssistanceView />;
       case "news":
         return <NewsView />;
       case "mcp":

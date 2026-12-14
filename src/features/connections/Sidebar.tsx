@@ -1,4 +1,4 @@
-import { ArrowLeft, FolderGit2, Home, KeyRound, MessageSquareText, NotebookPen, Newspaper, Laptop, Settings, AlertTriangle, Briefcase, ChevronRight, Flame, OctagonAlert, ScrollText, SquareTerminal, BookmarkCheck, BookOpen, Diff, Download, GitCompare, Loader2, Monitor, Moon, Sun, Sparkles, X, Layers, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Server, Star, Users, Wrench, Lock, ListChecks, Plug, Folder, Bookmark, Heart, Zap, Globe, Flag, Shield, Database, Wrench as WrenchIcon, Users as UsersIcon, Briefcase as BriefcaseIcon, Star as StarIcon, Building2, Rocket, FileCode, ExternalLink, SlidersHorizontal, EyeOff, Filter, Inbox } from "lucide-react";
+import { ArrowLeft, LifeBuoy, FolderGit2, Home, KeyRound, MessageSquareText, NotebookPen, Newspaper, Laptop, Settings, AlertTriangle, Briefcase, ChevronRight, Flame, OctagonAlert, ScrollText, SquareTerminal, BookmarkCheck, BookOpen, Diff, Download, GitCompare, Loader2, Monitor, Moon, Sun, Sparkles, X, Layers, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Server, Star, Users, Wrench, Lock, ListChecks, Plug, Folder, Bookmark, Heart, Zap, Globe, Flag, Shield, Database, Wrench as WrenchIcon, Users as UsersIcon, Briefcase as BriefcaseIcon, Star as StarIcon, Building2, Rocket, FileCode, ExternalLink, SlidersHorizontal, EyeOff, Filter, Inbox } from "lucide-react";
 import { tunnelApi, useActiveTunnels } from "../../lib/tunnels";
 import { setSetting, useSettings } from "../../lib/settings";
 import { addFolder, addItem, cleanUrl, editFolder, editItem, isHidden, isItemsFolder, isShortcut, itemOf, MCP_GROUP, normalizeLayout, placeGroup, placeTool, removeFolder, removeItem, setHidden, toolGroup, WEB_GROUP, type Shortcut, type SidebarFolder, type SidebarItem, type SidebarLayout } from "../../lib/sidebarLayout";
@@ -80,7 +80,7 @@ interface Props {
   webPage: string | null;
   openWebPages: string[];
   onWebPage: (id: string) => void;
-  onTool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "news" | "mcp" | "projects") => void;
+  onTool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "assistance" | "news" | "mcp" | "projects") => void;
   collapsed: boolean;
   onToggle: () => void;
   /** «Indietro»: back to the previous screen. */
@@ -99,6 +99,7 @@ const TOOL_INFO: Record<string, [typeof Home, string]> = {
   passwords: [KeyRound, "Password"],
   notes: [NotebookPen, "Note"],
   prompts: [MessageSquareText, "Prompt"],
+  assistance: [LifeBuoy, "Assistenza"],
   news: [Newspaper, "Notizie"],
   mcp: [Plug, "Servizi MCP"],
   multi: [Layers, "Query multi-server"],
@@ -238,6 +239,7 @@ export function Sidebar(props: Props) {
   const brave = useBrave();
   const teamInv = useTeamInvestigations();
   const helpdesk = useHelpdesk();
+  const waitingAll = helpdeskWaiting(helpdesk).length;
   const requests = useMemo(() => {
     const m: Record<string, number> = {};
     for (const r of helpdeskWaiting(helpdesk)) if (r.serverId) m[r.serverId] = (m[r.serverId] ?? 0) + 1;
@@ -1027,6 +1029,11 @@ export function Sidebar(props: Props) {
           {id === "dashboard" && alerting && <span className="absolute -top-1 -right-1 size-1.5 rounded-full bg-red-600" data-alert-dot aria-hidden />}
         </span>{" "}
         {label}
+        {id === "assistance" && waitingAll > 0 && (
+          <span className="ml-auto rounded-full bg-violet-600 px-1.5 text-[10px] leading-4 font-semibold text-white tabular-nums" title="Richieste di assistenza in attesa" data-assistance-count>
+            {waitingAll > 99 ? "99+" : waitingAll}
+          </span>
+        )}
         {id === "news" && freshNews > 0 && tool !== "news" && (
           <span className="ml-auto rounded-full bg-sky-600 px-1.5 text-[10px] leading-4 font-semibold text-white tabular-nums" title="Notizie arrivate dall'ultima volta che hai aperto Notizie" data-news-count>
             {freshNews > 99 ? "99+" : freshNews}

@@ -4,16 +4,19 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
-### Corretto
-
-- **Richieste da helpdesk riaperte**: per una richiesta che ha già un'indagine, «La prendo io» apriva una indagine nuova; ora riapre la stessa, e la pillola ha **Indagine** al posto di «Unisci a…», che non poteva funzionare.
-
 ### Aggiunto
 
+- **Pagina Assistenza**: nel menu di sinistra e in ⌘K, una lista sola con tutte le indagini di tutti i server e le richieste di assistenza senza indagine. Si filtra per testo, tipo, stato (con il filtro rapido **in attesa**), cliente, server, periodo e «solo le mie». Un clic apre l'indagine o le azioni della richiesta. Nella Home e nella Panoramica del server, **Tutte…** apre la pagina già filtrata, e accanto alla voce del menu c'è il numero delle richieste in attesa.
+- **Richieste di assistenza per un anno**: dopo 30 giorni passano nello storico dell'archivio del team, invece di sparire, e restano leggibili nella pagina Assistenza e dagli agenti fino a un anno.
+- **Casi passati per gli agenti**: il brief di ogni nuova indagine elenca i casi simili già chiusi, anche di altri server e clienti. Gli agenti, l'Assistente e Claude Code possono cercare in tutte le indagini (`investigation_search`, `investigation_read`) e nelle richieste di assistenza (`helpdesk_requests`), in sola lettura e con i dati personali mascherati.
 - **Indagini: risposta al cliente**. La bozza di risposta non è più dentro l'Esito: ha un suo campo, **Risposta al cliente**, con **Copia** e **Copia e apri in Gmail**, che copia la bozza e apre la conversazione del cliente (o la mail della richiesta di assistenza). Le pillole **Lei · Tu · Voi** scelgono la formalità: l'agente scrive la bozza così, e Skipper ricorda la scelta per cliente. **Rigenera** fa riscrivere la bozza a Claude con la formalità scelta, partendo da segnalazione ed esito; nelle indagini vecchie **Genera la bozza** la ricava dall'esito.
 - **Richieste da helpdesk: il «grazie» del cliente non riapre la richiesta**. Quando il cliente risponde a una richiesta risolta, Claude legge la risposta. Un ringraziamento o una conferma la lascia risolta, senza pillola né notifica: nella Home compare «il cliente ha risposto: «…»», con **Rimetti in attesa** se Claude si è sbagliato, e la risposta va nella storia dell'indagine. Una nuova domanda o un problema che resta la rimette in attesa come prima.
 - **Unisci a… anche alle indagini**: la tendina propone, oltre alle richieste, le indagini degli ultimi 7 giorni senza una richiesta di assistenza, come quelle prese Da Gmail. La richiesta si collega all'indagine ed è risolta se l'indagine è chiusa. Una risposta del cliente che arriva nel thread Gmail di un'indagine presa Da Gmail nasce già collegata, e un ringraziamento a un'indagine chiusa non fa comparire la pillola.
 - **Indagini Da Gmail e richieste di assistenza**: se la mail presa con «Da Gmail» è di una richiesta di assistenza in attesa, l'indagine la prende e la collega, e chiudendo l'indagine la richiesta si segna risolta per tutti, come per quelle avviate con «La prendo io».
+
+### Corretto
+
+- **Richieste da helpdesk riaperte**: per una richiesta che ha già un'indagine, «La prendo io» apriva una indagine nuova; ora riapre la stessa, e la pillola ha **Indagine** al posto di «Unisci a…», che non poteva funzionare.
 
 ## [1.49.0] - 2026-12-13
 

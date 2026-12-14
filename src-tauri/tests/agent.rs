@@ -938,6 +938,30 @@ async fn host_tools_for_agents() {
     assert!(!e && t.contains(&inv.id) && t.contains("\"current\":true"), "{t}");
     let (e, t) = tool("investigation_get", serde_json::json!({"id": inv.id})).await;
     assert!(!e && t.contains("Ordine fermo") && t.contains("Agente:"), "{t}");
+    // The past cases of every server: search, read, helpdesk requests.
+    let (e, t) = tool("investigation_search", serde_json::json!({"query": "ordine"})).await;
+    assert!(!e && t.contains(&inv.id) && t.contains("\"server\""), "{t}");
+    let (e, t) = tool("investigation_read", serde_json::json!({"id": inv.id})).await;
+    assert!(!e && t.contains("Ordine fermo") && t.contains("helpdeskRequest"), "{t}");
+    let (e, t) = tool("helpdesk_requests", serde_json::json!({"since": "2026-01-01"})).await;
+    assert!(!e && t.contains("\"requests\""), "{t}");
+    // Another server's investigation: read masked, never resumed (so never written) from here.
+    let mut other = server(&key());
+    other.id = "srvo".into();
+    other.name = "altro cliente".into();
+    state.store.upsert_server(&other).await.unwrap();
+    let far = investigate::save(
+        &state,
+        InvestigationInput { id: None, server_id: "srvo".into(), title: "Ordine doppio".into(), text: "t".into(), mask: false, sent_text: "Scrive anna.verdi@altro.it".into(), guide: String::new(), status: None, outcome: Some("Doppio invio; avvisata anna.verdi@altro.it".into()), reply: None, tone: None, images: None, gmail_thread: None, request: None, app: None },
+    )
+    .await
+    .unwrap();
+    let (e, t) = tool("investigation_search", serde_json::json!({"query": "ordine doppio"})).await;
+    assert!(!e && t.contains(&far.id) && t.contains("altro cliente") && !t.contains("anna.verdi@altro.it"), "{t}");
+    let (e, t) = tool("investigation_read", serde_json::json!({"id": far.id})).await;
+    assert!(!e && t.contains("Doppio invio") && !t.contains("anna.verdi@altro.it"), "{t}");
+    let (e, t) = tool("investigation_resume", serde_json::json!({"id": far.id})).await;
+    assert!(e && t.contains("altro server"), "{t}");
     let (e, t) = tool("investigation_close", serde_json::json!({"outcome": "Lock appeso; rispondere a mario.rossi@cliente.it", "reply": "Gentile Mario, scriva a mario.rossi@cliente.it"})).await;
     assert!(!e, "{t}");
     let closed = investigate::get(&state, &inv.id).await.unwrap();

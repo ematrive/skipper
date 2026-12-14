@@ -298,6 +298,63 @@ impl Repo {
         self.pull_dir("req", one).await
     }
 
+    /// Requests older than a month (`reqold/`, see `helpdesk::history`): out of the look every
+    /// 2 minutes, read only when asked. Moves `req/<id>.json` there (nothing when it is gone).
+    pub async fn archive_req(&self, id: &str) -> Result<()> {
+        check_inv_id(id)?;
+        let script = format!("D={d}; [ -f \"$D/req/{id}.json\" ] || exit 0; umask 077; mkdir -p \"$D/reqold\" && mv -f \"$D/req/{id}.json\" \"$D/reqold/{id}.json\"", d = self.dir);
+        let out = self.run(&script, vec![]).await?;
+        if out.code != Some(0) {
+            return Err(Self::fail("richiesta spostata nello storico del team", &out));
+        }
+        Ok(())
+    }
+
+    /// The old requests: id → sha256 of the file, without their content; `None` without `reqold/`.
+    pub async fn list_reqold(&self) -> Result<Option<Vec<(String, String)>>> {
+        let script = format!(
+            "cd {d}/reqold 2>/dev/null || {{ echo NODIR; exit 0; }}; for f in *.json; do [ -f \"$f\" ] || continue; printf '%s %s\\n' \"${{f%.json}}\" \"$(sha256sum < \"$f\" | cut -c1-64)\"; done",
+            d = self.dir
+        );
+        let out = self.run(&script, vec![]).await?;
+        if out.code != Some(0) {
+            return Err(Self::fail("lettura dello storico delle richieste del team", &out));
+        }
+        if out.stdout.trim() == "NODIR" {
+            return Ok(None);
+        }
+        Ok(Some(out.stdout.lines().filter_map(|l| l.split_once(' ')).filter(|(id, _)| check_inv_id(id).is_ok()).map(|(a, b)| (a.to_string(), b.trim().to_string())).collect()))
+    }
+
+    /// The old requests named (their content, with the sha256).
+    pub async fn pull_reqold(&self, ids: &[String]) -> Result<Vec<RemoteEntry>> {
+        let mut all = vec![];
+        for chunk in ids.chunks(200) {
+            all.extend(self.pull_names("reqold", chunk).await?.unwrap_or_default());
+        }
+        Ok(all)
+    }
+
+    /// Removes an old request from the history (older than a year).
+    pub async fn delete_reqold(&self, id: &str) -> Result<()> {
+        check_inv_id(id)?;
+        let out = self.run(&format!("rm -f {d}/reqold/{id}.json", d = self.dir), vec![]).await?;
+        if out.code != Some(0) {
+            return Err(Self::fail("richiesta tolta dallo storico del team", &out));
+        }
+        Ok(())
+    }
+
+    async fn pull_names(&self, sub: &str, ids: &[String]) -> Result<Option<Vec<RemoteEntry>>> {
+        for id in ids {
+            check_inv_id(id)?;
+        }
+        if ids.is_empty() {
+            return Ok(Some(vec![]));
+        }
+        self.pull_pattern(sub, &ids.iter().map(|i| format!("{i}.json")).collect::<Vec<_>>().join(" ")).await
+    }
+
     async fn pull_dir(&self, sub: &str, one: Option<&str>) -> Result<Option<Vec<RemoteEntry>>> {
         let pattern = match one {
             Some(id) => {
@@ -306,6 +363,11 @@ impl Repo {
             }
             None => "*.json".into(),
         };
+        self.pull_pattern(sub, &pattern).await
+    }
+
+    /// The files of `sub` matching `pattern` (ids already checked, or `*.json`).
+    async fn pull_pattern(&self, sub: &str, pattern: &str) -> Result<Option<Vec<RemoteEntry>>> {
         let script = format!(
             "cd {d}/{sub} 2>/dev/null || {{ echo NODIR; exit 0; }}; for f in {pattern}; do [ -f \"$f\" ] || continue; \
              printf '%s ' \"$(sha256sum < \"$f\" | cut -c1-64)\"; tr -d '\\n' < \"$f\"; echo; done",

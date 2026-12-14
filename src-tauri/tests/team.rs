@@ -303,6 +303,22 @@ async fn helpdesk_requests_between_two_macs() {
     let mine: Vec<HelpRequest> = mario.store.get_setting("helpdesk.requests").await.unwrap().unwrap();
     assert!(!mine.iter().any(|r| r.id == offline_id));
     assert!(!archive.join("req").join(format!("{offline_id}.json")).exists());
+    // …into the history: in `reqold/` and on the Macs that read it, for a year.
+    assert!(archive.join("reqold").join(format!("{offline_id}.json")).exists());
+    let h = helpdesk::history(&anna, Some(&ta)).await.unwrap();
+    assert!(h.iter().any(|r| r.id == offline_id && r.rev.is_some()), "Anna reads it from the team's history");
+    let calls = helpdesk::history(&anna, Some(&ta)).await.unwrap();
+    assert_eq!(calls.len(), h.len(), "read again: nothing new");
+    let all = helpdesk::all_requests(&mario, true).await;
+    assert!(all.iter().any(|r| r.id == offline_id) && all.iter().any(|r| r.id == id), "recent and old together");
+    assert!(!helpdesk::all_requests(&mario, false).await.iter().any(|r| r.id == offline_id), "the recent ones only");
+    // Older than a year: out of the history too.
+    let mut ancient = old.clone();
+    ancient.received = (chrono::Utc::now() - chrono::Duration::days(400)).to_rfc3339();
+    std::fs::write(archive.join("reqold").join(format!("{offline_id}.json")), serde_json::to_vec(&helpdesk::seal(&tm.key, "Mario", &ancient).unwrap()).unwrap()).unwrap();
+    let h = helpdesk::history(&anna, Some(&ta)).await.unwrap();
+    assert!(!h.iter().any(|r| r.id == offline_id));
+    assert!(!archive.join("reqold").join(format!("{offline_id}.json")).exists());
 
     // A reply in the Gmail conversation of a closed investigation taken «Da Gmail» (no request):
     // the request is born tied to it, and a thank-you is solved at once.

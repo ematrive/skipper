@@ -21,6 +21,7 @@ pub mod external;
 pub mod external_tools;
 pub mod files;
 pub mod fleet;
+pub mod history;
 pub mod hosttools;
 pub mod investigate;
 pub mod launch;
@@ -1244,7 +1245,7 @@ async fn rpc<H: Host>(host: &H, session: &Arc<AgentSession>, m: Value) -> Option
             if session.local {
                 shell.push(investigate::brief_definition());
             }
-            Ok(json!({ "tools": tools::definitions().into_iter().chain(hosttools::definitions()).chain(propose::definitions()).chain(shell).collect::<Vec<_>>() }))
+            Ok(json!({ "tools": tools::definitions().into_iter().chain(hosttools::definitions()).chain(history::definitions()).chain(propose::definitions()).chain(shell).collect::<Vec<_>>() }))
         }
         "tools/call" => {
             let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -1264,6 +1265,8 @@ async fn rpc<H: Host>(host: &H, session: &Arc<AgentSession>, m: Value) -> Option
             } else if propose::is_propose(&name) {
                 // Waits for the user: it does not hold one of the reading slots.
                 propose::run(host, session, &name, &args).await
+            } else if history::NAMES.contains(&name.as_str()) {
+                history::call(host.state(), &name, &args).await.map(|text| tools::Output { text, rows: None })
             } else if hosttools::NAMES.contains(&name.as_str()) {
                 let _slot = session.slots.acquire().await;
                 let out = hosttools::call(host.state(), session, &name, &args).await;

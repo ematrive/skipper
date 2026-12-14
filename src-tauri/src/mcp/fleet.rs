@@ -94,6 +94,8 @@ pub fn definitions() -> Vec<Value> {
         out.push(t);
     }
     out.extend(crate::worklog::tool::definitions());
+    // The past cases of every server: no server to name.
+    out.extend(super::history::definitions());
     out
 }
 
@@ -209,6 +211,9 @@ async fn call<H: Host>(host: &H, fleet: &FleetSession, name: &str, args: &Value)
     let state = host.state();
     if crate::worklog::tool::NAMES.contains(&name) {
         return Ok(tools::Output { text: crate::worklog::tool::call(state, name, args).await?, rows: None });
+    }
+    if super::history::NAMES.contains(&name) {
+        return Ok(tools::Output { text: super::history::call(state, name, args).await?, rows: None });
     }
     if fleet.external && crate::news::tool::NAMES.contains(&name) {
         return Ok(tools::Output { text: crate::news::tool::call(state, name, args).await?, rows: None });

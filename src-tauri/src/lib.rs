@@ -488,6 +488,7 @@ pub fn run() {
             helpdesk::helpdesk_settings,
             helpdesk::helpdesk_save_settings,
             helpdesk::helpdesk_list,
+            helpdesk::helpdesk_history,
             helpdesk::helpdesk_check,
             helpdesk::helpdesk_update,
             mailclean::mail_clean,

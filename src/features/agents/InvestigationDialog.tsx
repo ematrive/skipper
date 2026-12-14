@@ -23,6 +23,7 @@ import { GmailPicker } from "./GmailPicker";
 import { ServerSelect } from "../sinlog/ServerSelect";
 import { INVESTIGATIONS_CHANGED } from "../../lib/teamInvestigations";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { openAssistance } from "../../lib/assistance";
 
 const NAMES = AGENT_NAMES;
 /** The agent «Claude Code di Questo Mac»: runs on the Mac, reaches the server through Skipper. */
@@ -1013,6 +1014,9 @@ export function InvestigationList({ serverId }: { serverId: string }) {
             <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Solo le mie
           </label>
         )}
+        <button className="text-xs text-sky-600 hover:underline" onClick={() => openAssistance({ server: serverId, period: 0 })} title="Le indagini e le richieste di questo server in Assistenza, con i filtri">
+          Tutte…
+        </button>
         <button className="btn" onClick={() => openInvestigation({ serverId })}>
           <Search className="size-4" /> Nuova indagine
         </button>

@@ -939,6 +939,7 @@
         case "helpdesk_save_settings": window.__hdSettings = a.settings; return null;
         case "helpdesk_check": return null;
         case "helpdesk_list": return (window.__hd || []).map((r) => ({ ...r }));
+        case "helpdesk_history": return [...(window.__hd || []), ...(a.old ? window.__hdOld || [] : [])].map((r) => ({ ...r }));
         case "helpdesk_update": {
           const r = (window.__hd || []).find((x) => x.id === a.id);
           if (!r) throw { kind: "other", message: "richiesta inesistente" };
