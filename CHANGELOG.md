@@ -8,6 +8,7 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 - **Affiancato nei Markdown e nelle Note**: scorrendo l'anteprima verso il basso, a volte risaliva un po' da sola. Ora testo e anteprima si seguono solo dal pannello che stai usando.
 - **Terminale con Git e un file aperti**: con il terminale basso, il pannello Git (e quello dei File) usciva dal suo spazio e si sovrapponeva alla barra dell'editor del file.
+- **Modalità brave revocata**: dopo «Revoca ora» (o alla scadenza) restava per qualche minuto la pillola «acceso da» col tuo nome, come se l'avesse acceso un collega, fino alla sincronizzazione successiva del team. Ora sparisce subito.
 
 ## [1.50.0] - 2026-12-14
 

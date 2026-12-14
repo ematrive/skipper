@@ -31,10 +31,15 @@ function start() {
   void braveApi.list().then((l) => patch({ mine: Object.fromEntries(l.map((s) => [s.serverId, s])) }), () => {});
   void listen<AgentEvent>("agent-event", ({ payload: ev }) => {
     if (ev.type !== "brave") return;
+    const id = ev.status.serverId;
     const mine = { ...state.mine };
-    if (ev.status.active) mine[ev.status.serverId] = ev.status;
-    else delete mine[ev.status.serverId];
-    patch({ mine });
+    if (ev.status.active) return patch({ mine: { ...mine, [id]: ev.status } });
+    delete mine[id];
+    // Revoked or expired here: the backend has already withdrawn our notice from the team archive,
+    // but the last sync still holds it, and until the next one it showed as a colleague's (with
+    // our own name). A colleague's real notice on the same server comes back at the next sync.
+    const { [id]: _, ...team } = state.team;
+    patch({ mine, team });
   });
   window.addEventListener(TEAM_BRAVE, (e) => patch({ team: Object.fromEntries((e as CustomEvent<BraveNotice[]>).detail.map((n) => [n.serverId, n])) }));
 }
