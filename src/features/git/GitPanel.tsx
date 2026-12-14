@@ -274,7 +274,7 @@ export function GitPanel({ conn, fsId, git, onClose, onOpenFile, onShowDir }: Gi
   );
 
   return (
-    <div data-git-panel tabIndex={-1} className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-zinc-200 bg-white outline-none dark:border-zinc-800 dark:bg-zinc-950" style={{ width: size }} {...aiCtx}>
+    <div data-git-panel tabIndex={-1} className="relative flex h-full min-h-0 shrink-0 flex-col overflow-y-clip border-l border-zinc-200 bg-white outline-none dark:border-zinc-800 dark:bg-zinc-950" style={{ width: size }} {...aiCtx}>
       {handle}
       {head}
       {git.error && <p className="bg-red-50 px-3 py-1.5 text-xs whitespace-pre-wrap text-red-800 select-text dark:bg-red-950 dark:text-red-300">{git.error}</p>}

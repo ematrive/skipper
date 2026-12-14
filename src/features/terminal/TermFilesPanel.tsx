@@ -184,7 +184,7 @@ export function TermFilesPanel({ connId, connName, shellDir, refreshKey, onOpenF
 
   const iconBtn = "rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200";
   return (
-    <div className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-zinc-200 bg-white text-xs dark:border-zinc-800 dark:bg-zinc-950" style={{ width: size }}>
+    <div className="relative flex h-full min-h-0 shrink-0 flex-col overflow-y-clip border-l border-zinc-200 bg-white text-xs dark:border-zinc-800 dark:bg-zinc-950" style={{ width: size }}>
       {handle}
       <div className="flex items-center gap-0.5 border-b border-zinc-200 px-2 py-1 dark:border-zinc-800">
         <span className="mr-1 font-semibold">File</span>
