@@ -66,5 +66,12 @@ export function mergeTargets(l: HelpRequest[], r: HelpRequest, now = Date.now())
     .sort((a, b) => Number(same(b)) - Number(same(a)) || b.received.localeCompare(a.received));
 }
 
+/** The waiting request a Gmail thread belongs to (one of its Message-IDs is the request's, a
+ *  reply or one of its other conversations): an investigation started «Da Gmail» solves it. */
+export function requestOfThread(l: HelpRequest[], messageIds: string[]) {
+  const ids = new Set(messageIds);
+  return l.find((r) => r.support && r.status === "attesa" && [r.messageId, ...(r.followups ?? []), ...(r.roots ?? [])].some((m) => m && ids.has(m))) ?? null;
+}
+
 /** Domains of public mail providers: never learnt as a customer's. */
 export const PUBLIC_DOMAINS = ["gmail.com", "googlemail.com", "outlook.com", "outlook.it", "hotmail.com", "hotmail.it", "live.com", "live.it", "libero.it", "yahoo.com", "yahoo.it", "icloud.com", "me.com", "tiscali.it", "virgilio.it", "alice.it", "tim.it", "fastwebnet.it", "pec.it", "legalmail.it", "aruba.it"];

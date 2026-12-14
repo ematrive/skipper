@@ -542,6 +542,8 @@ pub struct MailThread {
     pub messages: Vec<MailMessage>,
     /// `text` before the rules of `clean_mail_text` («Ripristina la mail originale»).
     pub original: String,
+    /// Message-ID of each message (without `<>`): to find its helpdesk request.
+    pub message_ids: Vec<String>,
 }
 
 /// (name, mime, size, attachment id or inline data, in the body with a Content-ID).
@@ -614,11 +616,13 @@ pub async fn gmail_thread(id: String, more: Option<Vec<String>>) -> CmdResult<Ma
     let mut skipped = vec![];
     let mut messages = vec![];
     let mut original = vec![];
+    let mut message_ids = vec![];
     // sha256 of each image → where it is: the same image in two messages is the signature.
     let mut seen: std::collections::HashMap<Vec<u8>, usize> = std::collections::HashMap::new();
     for (n, m) in msgs.iter().enumerate() {
         let from = header(m, "From");
         senders.push(address(&from));
+        message_ids.extend(first_id(&header(m, "Message-ID")));
         let mut parts = Parts::default();
         walk(&m["payload"], &mut parts);
         let body = match (&parts.plain, &parts.html) {
@@ -685,7 +689,7 @@ pub async fn gmail_thread(id: String, more: Option<Vec<String>>) -> CmdResult<Ma
         skipped.extend(left_out);
     }
     let subject = msgs.first().map(|m| clean_subject(&header(m, "Subject"))).unwrap_or_default();
-    Ok(MailThread { link: format!("https://mail.google.com/mail/u/0/#all/{id}"), id, subject, text: text.join("\n\n---\n\n"), senders, images, skipped, messages, original: original.join("\n\n---\n\n") })
+    Ok(MailThread { link: format!("https://mail.google.com/mail/u/0/#all/{id}"), id, subject, text: text.join("\n\n---\n\n"), senders, images, skipped, messages, original: original.join("\n\n---\n\n"), message_ids })
 }
 
 // ---------------------------------------------------------------- helpdesk (in the background)

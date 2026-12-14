@@ -3354,6 +3354,12 @@ pub async fn investigation_list(state: State<'_, AppState>, server_id: Option<St
     Ok(crate::mcp::investigate::list(&state, server_id.as_deref()).await?)
 }
 
+/// A new draft reply to the customer in the tone given (not saved).
+#[tauri::command]
+pub async fn investigation_reply(state: State<'_, AppState>, id: String, tone: String, outcome: Option<String>, current: String) -> CmdResult<String> {
+    Ok(crate::mcp::investigate::draft_reply(&state, &id, &tone, outcome.as_deref(), &current).await?)
+}
+
 #[tauri::command]
 pub async fn investigation_get(state: State<'_, AppState>, id: String) -> CmdResult<crate::mcp::investigate::Investigation> {
     Ok(crate::mcp::investigate::get(&state, &id).await?)

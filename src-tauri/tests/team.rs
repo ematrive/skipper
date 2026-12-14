@@ -78,6 +78,8 @@ async fn investigations_between_two_macs() {
         guide: String::new(),
         status: None,
         outcome: None,
+        reply: None,
+        tone: Some("tu".into()),
         images: None,
         gmail_thread: Some("thread-1".into()),
         request: None,
@@ -96,12 +98,14 @@ async fn investigations_between_two_macs() {
     assert!(theirs.gmail_thread.is_none());
 
     // Anna's agent closes it; Mario gets the outcome and keeps his original text.
-    investigate::close(&anna, &inv.id, "Lock appeso in Redis, tolto", "Claude Code").await.unwrap();
+    investigate::close(&anna, &inv.id, "Lock appeso in Redis, tolto", Some("Ciao, abbiamo sistemato."), "Claude Code").await.unwrap();
     investigations::sync(&anna, &repo, &key, "Anna").await.unwrap();
     assert_eq!(investigations::sync(&mario, &repo, &key, "Mario").await.unwrap(), 1);
     let mine = investigate::get(&mario, &inv.id).await.unwrap();
     assert_eq!(mine.status, "chiusa");
     assert_eq!(mine.outcome, "Lock appeso in Redis, tolto");
+    assert_eq!(mine.reply, "Ciao, abbiamo sistemato.");
+    assert_eq!(mine.tone, "tu");
     assert!(mine.text.contains("mario.rossi@cliente.it"));
     assert_eq!(mine.gmail_thread.as_deref(), Some("thread-1"));
     assert!(mine.events.iter().any(|e| e.text == "Chiusa da Claude Code"));

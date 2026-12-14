@@ -149,7 +149,7 @@ pub async fn instructions(state: &AppState, session: &AgentSession) -> String {
     let names = list.iter().map(|c| format!("«{}» ({})", c.name, c.kind.label())).collect::<Vec<_>>().join(", ");
     if session.local {
         let investigation = if session.investigation.lock().unwrap().is_some() {
-            " You are working on an investigation: call `investigation_brief` first (it has the customer's report and the screenshots), record each finding with `investigation_note` and, when it is over (cause found, fixed, or nothing more to do) or the user asks, close it with `investigation_close` and the outcome."
+            " You are working on an investigation: call `investigation_brief` first (it has the customer's report and the screenshots), record each finding with `investigation_note` and, when it is over (cause found, fixed, or nothing more to do) or the user asks, close it with `investigation_close`, the outcome and the draft reply to the customer (`reply`, in the formality the brief says)."
         } else {
             " Skipper keeps the customer investigations of this server: `investigation_list` finds them (similar past cases too); to continue one, tie this session to it with `investigation_resume`, then `investigation_brief`, `investigation_note`, `investigation_close`."
         };

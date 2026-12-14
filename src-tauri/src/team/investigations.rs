@@ -304,9 +304,12 @@ mod tests {
         let mut theirs = shared_copy(&inv("a", "2026-12-01T11:00:00Z"));
         theirs.status = "chiusa".into();
         theirs.outcome = "lock rimasto appeso".into();
+        theirs.reply = "Gentile Mario, abbiamo risolto.".into();
+        theirs.tone = "lei".into();
         theirs.events.push(Event { at: "2026-12-01T10:30:00Z".into(), text: "Chiusa da Claude Code".into() });
         let m = merge(Some(&mine), theirs.clone());
         assert_eq!(m.status, "chiusa");
+        assert_eq!((m.reply.as_str(), m.tone.as_str()), ("Gentile Mario, abbiamo risolto.", "lei"));
         assert_eq!(m.text, mine.text, "the original text is kept");
         assert_eq!(m.gmail_thread.as_deref(), Some("thread"));
         assert_eq!(m.events.iter().map(|e| e.text.as_str()).collect::<Vec<_>>(), ["avviato", "nota mia", "Chiusa da Claude Code"]);

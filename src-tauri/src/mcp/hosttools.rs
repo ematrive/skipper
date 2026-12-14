@@ -109,8 +109,8 @@ pub fn definitions() -> Vec<Value> {
         tool(
             CLOSE,
             "Chiudi l'indagine",
-            "Closes the investigation this session works on, with its outcome: cause, evidence (logs, queries, lines), what was fixed or what is left to do, and a draft reply to the customer in Italian, plain and without technical details. Call it when the investigation is over (cause found, fixed, or nothing more to do here) or when the user asks; calling it again updates the outcome. The user sees it in Skipper and can reopen it. Personal data is masked.",
-            json!({ "outcome": { "type": "string" } }),
+            "Closes the investigation this session works on. `outcome`: cause, evidence (logs, queries, lines), what was fixed or what is left to do. `reply`: a draft reply to the customer in Italian, plain and without technical details, in the formality the brief says (lei, tu or voi), without signature. Call it when the investigation is over (cause found, fixed, or nothing more to do here) or when the user asks; calling it again updates the outcome. The user sees it in Skipper and can reopen it. Personal data is masked.",
+            json!({ "outcome": { "type": "string" }, "reply": { "type": "string" } }),
             &["outcome"],
             false,
         ),
@@ -320,7 +320,8 @@ pub async fn call(state: &AppState, session: &AgentSession, name: &str, args: &V
                 anyhow!("questa sessione non lavora su un'indagine di Skipper: se l'utente vuole chiuderne una, trovala con investigation_list e collegala con investigation_resume")
             })?;
             let outcome = crate::mcp::mask::free_text(outcome);
-            let inv = super::investigate::close(state, &id, &outcome, &super::investigate::agent_name(session)).await?;
+            let reply = arg(args, "reply").map(crate::mcp::mask::free_text);
+            let inv = super::investigate::close(state, &id, &outcome, reply.as_deref(), &super::investigate::agent_name(session)).await?;
             let shared = crate::team::investigations::publish(state, &inv.id).await;
             Ok(Output { text: format!("Indagine «{}» chiusa con l'esito.{}", inv.title, shared), rows: None })
         }
@@ -367,7 +368,7 @@ pub async fn call(state: &AppState, session: &AgentSession, name: &str, args: &V
             Ok(out(
                 json!({
                     "id": i.id, "title": m(&i.title), "status": i.status, "created": i.created, "by": i.by,
-                    "report": m(&i.sent_text), "outcome": m(&i.outcome), "screenshots": i.images.len(), "history": events,
+                    "report": m(&i.sent_text), "outcome": m(&i.outcome), "reply": m(&i.reply), "replyTone": super::investigate::tone(&i.tone), "screenshots": i.images.len(), "history": events,
                 }),
                 None,
             ))

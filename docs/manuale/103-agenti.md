@@ -83,9 +83,11 @@ Il caso tipico: arriva la mail di un cliente con uno screenshot dell'errore. **N
    - stato delle macchine in MQTT e dati in InfluxDB;
    - codice e `git log`;
    - le correzioni solo come proposte;
-   - alla fine la chiusura dell'indagine, con un esito che contiene una **bozza di risposta al cliente**.
+   - alla fine la chiusura dell'indagine, con l'esito e una **bozza di risposta al cliente**.
    
    Puoi cambiarle: le modifiche restano per le indagini successive, e «ripristina quelle di serie» torna all'originale.
+   
+   Sotto, **Risposta al cliente** sceglie la formalità della bozza: **Lei**, **Tu** o **Voi** (a un ufficio o a più persone). Il brief la dice all'agente. Skipper la ricorda per cliente (il campo Cliente del server) e la propone alla prossima indagine dello stesso cliente.
 5. Scegli l'agente e **Avvia** (sui server di produzione Skipper chiede conferma). Nel menu, sotto **Su questo Mac** c'è **Claude Code del Mac** (vedi sotto); sotto **Sul server** ci sono gli agenti installati sul server. Di serie è scelto **Claude Code del Mac**; se non è installato, il primo agente trovato sul server. Se scegli un agente del server, Skipper lo ricorda per le indagini successive.
 
 Skipper carica il brief (`BRIEF.md`) e gli screenshot sul server, in una cartella di `~/.cache/skipper/` leggibile solo dal tuo utente. Poi apre il Terminale del server e avvia l'agente. Quando l'agente si collega a Skipper, gli scrive di leggere il brief, e l'agente comincia l'indagine da solo. Da lì procede come sempre: le chiamate si vedono nella striscia viola, le modifiche passano dalle [proposte](#modifiche-proposte). Alla fine dell'accesso la cartella sul server viene cancellata.
@@ -93,12 +95,21 @@ Skipper carica il brief (`BRIEF.md`) e gli screenshot sul server, in una cartell
 **Indagini** nella Panoramica del server elenca le indagini, dalla più recente. Ognuna conserva in Skipper:
 - la segnalazione e gli screenshot;
 - la **storia**: agenti avviati, scoperte dell'agente, modifiche approvate, fine dell'accesso, chiusura;
-- un campo **Esito**, per la causa trovata e la risposta data al cliente, con accanto il [Rapporto d'intervento](#rapporto-d-intervento) del server;
+- un campo **Esito**, per la causa trovata, le prove e cosa è stato corretto o resta da fare, con accanto il [Rapporto d'intervento](#rapporto-d-intervento) del server;
+- la **Risposta al cliente** (vedi sotto);
 - lo stato **aperta** o **chiusa**.
 
 Riaprendola puoi correggere il testo e **avviare di nuovo** un agente con lo stesso brief.
 
-**L'agente chiude l'indagine.** Quando ha finito (causa trovata, correzione fatta o niente più da fare qui), o quando glielo chiedi («chiudi l'indagine»), l'agente la chiude con `investigation_close`. Scrive l'**Esito**, con causa, prove, cosa è stato corretto o cosa resta da fare e una bozza di risposta al cliente; nella storia compare «Chiusa da …». Se cambi idea, la riapri tu dal menu **aperta / chiusa** del dialogo; se l'agente la chiude di nuovo, aggiorna l'esito.
+**L'agente chiude l'indagine.** Quando ha finito (causa trovata, correzione fatta o niente più da fare qui), o quando glielo chiedi («chiudi l'indagine»), l'agente la chiude con `investigation_close`. Scrive l'**Esito**, con causa, prove, cosa è stato corretto o cosa resta da fare, e la **Risposta al cliente**; nella storia compare «Chiusa da …». Se cambi idea, la riapri tu dal menu **aperta / chiusa** del dialogo; se l'agente la chiude di nuovo, aggiorna l'esito.
+
+**Risposta al cliente.** La bozza della mail per il cliente sta nel suo campo, sotto l'Esito, ed è modificabile. Accanto:
+- **Lei · Tu · Voi** cambia la formalità. Non riscrive la bozza da sola: la riga sotto ricorda con quale formalità è scritta e **Rigenera** si evidenzia;
+- **Rigenera** fa riscrivere la bozza a Claude con la formalità scelta, partendo dalla segnalazione, dall'esito (anche se non l'hai ancora salvato) e dalla bozza che c'è, con gli stessi contenuti. Se l'avevi modificata a mano, Skipper chiede prima di sostituirla. Nelle indagini senza bozza, per esempio quelle chiuse quando la bozza stava ancora dentro l'esito, diventa **Genera la bozza** e la ricava dall'esito. Come per il resto dell'indagine, a Claude vanno i dati personali mascherati;
+- **Copia** mette la bozza negli appunti;
+- **Copia e apri in Gmail** la copia e apre la conversazione del cliente: rispondi e incolla. Per le indagini prese [Da Gmail](#da-gmail) è il thread scelto, solo sul tuo Mac; per quelle di una [richiesta di assistenza](#richieste-da-helpdesk) è la ricerca della sua mail, che funziona anche per i colleghi.
+
+La bozza non ha la firma: la aggiungi tu (o Gmail). Ricordati di salvare: **Salva** conserva bozza e formalità, anche per il team.
 
 **Riprendere un'indagine.** A un agente avviato dal menu Agente del terminale, senza passare da Nuova indagine, puoi chiedere di continuare un'indagine già in Skipper («riprendi l'indagine sugli ordini fermi»): la trova con `investigation_list` e si collega con `investigation_resume`. Se era chiusa, la riapre. Da lì scrive le note e chiude come se l'avessi avviata dal dialogo. `investigation_list` e `investigation_get` servono anche a cercare **casi simili** già risolti sullo stesso server.
 
@@ -147,7 +158,7 @@ Quando un collega prende una richiesta, la sua pillola sparisce anche da te e co
 - quelle prese, con chi e **Indagine** per aprirla;
 - quelle risolte negli ultimi 7 giorni.
 
-**Non assistenza** mostra le mail scartate, con **È assistenza** per correggere Claude. Nella barra laterale un numero ambra accanto al server dice quante richieste aspettano; il clic mostra le pillole. Chiudendo l'indagine la richiesta diventa **risolta**. Se poi il cliente risponde nella stessa conversazione, torna in attesa e la pillola ricompare.
+**Non assistenza** mostra le mail scartate, con **È assistenza** per correggere Claude. Nella barra laterale un numero ambra accanto al server dice quante richieste aspettano; il clic mostra le pillole. Chiudendo l'indagine, che la chiuda l'agente o tu dal menu **aperta / chiusa**, la richiesta diventa **risolta**. Se poi il cliente risponde nella stessa conversazione, torna in attesa e la pillola ricompare.
 
 Nell'archivio del team vanno mittente (nome e dominio, non l'indirizzo), oggetto, testo mascherato, la classifica di Claude, chi l'ha presa e l'indagine. Le richieste si cancellano dopo 30 giorni.
 
@@ -177,6 +188,8 @@ Invece di copiare la mail a mano: **Da Gmail…**, accanto a «Segnalazione del 
 Le immagini scartate restano **in fondo agli screenshot**, grigie e con il motivo, e non vanno all'agente: **Rimetti** le riporta tra le altre. La **×** su un'immagine tenuta la scarta allo stesso modo. Sopra il testo una riga dice cosa è stato tolto («Tolti avvisi legali e righe automatiche · Tolte 2 firme · 3 immagini scartate»), e **Ripristina la mail originale** rimette il testo com'era arrivato e le immagini scartate da Claude (le icone restano in fondo). Se hai già cambiato il testo mentre Claude lavorava, il tuo testo resta. La pulizia con Claude si spegne o cambia modello in **Impostazioni → Google → Ripulisci le mail con Claude**. A Claude va il testo mascherato e le immagini così come sono.
 
 La ricerca usa la sintassi di Gmail (all'inizio `in:inbox newer_than:14d`, poi l'ultima usata): per esempio `from:cliente.it`, `has:attachment`, `subject:ordine`. Se la segnalazione o gli screenshot ci sono già, Skipper chiede prima di sostituirli. Il mascheramento dei dati personali vale come per una mail incollata. L'indagine ricorda il thread: **Apri in Gmail** lo apre nel browser.
+
+Se la mail scelta è di una [richiesta di assistenza](#richieste-da-helpdesk) ancora in attesa, sotto le pillole Lei · Tu · Voi compare «la richiesta di assistenza «…» si collega all'indagine». Salvando o avviando l'agente, l'indagine prende la richiesta come con **La prendo io**, e chiudendola la richiesta si segna risolta per tutti.
 
 **Collegare l'account.** Una volta per Mac: **Impostazioni → Google → Collega account Google** (o lo stesso pulsante nella finestra Da Gmail). Si apre la pagina di Google nel browser: scegli l'account Google Workspace dell'organizzazione e consenti. Skipper chiede di **leggere la posta** e di usare i **calendari** (per le [manutenzioni](11-multi-cliente.md#manutenzione-dal-calendario), gli [interventi](#interventi-nel-calendario) e gli impegni di oggi nella Home); il permesso resta nel portachiavi di questo Mac, non va al team, e **Scollega** lo revoca anche presso Google. Chi aveva collegato l'account prima del calendario vede **Ricollega** in Impostazioni → Google.
 
@@ -345,7 +358,7 @@ Sicurezza:
 | `git_log` | gli ultimi commit dell'app (cosa è stato rilasciato e quando), anche per un file |
 | `health_history` | la storia del [monitoraggio](11-multi-cliente.md#monitoraggio-e-notifiche) del server e delle risorse: quando un problema è cominciato |
 | `investigation_note` | scrive una scoperta nella storia dell'[indagine](#nuova-indagine) su cui lavora |
-| `investigation_close` | chiude l'indagine su cui lavora con l'esito (causa, prove, correzioni, bozza di risposta al cliente) |
+| `investigation_close` | chiude l'indagine su cui lavora con l'esito (causa, prove, correzioni) e, in `reply`, la bozza di risposta al cliente nella formalità del brief |
 | `investigation_list`, `investigation_get` | le indagini del server, anche dei colleghi: per trovare casi simili o l'indagine da riprendere |
 | `investigation_resume` | collega la sessione a un'indagine già in Skipper (la riapre se era chiusa) |
 

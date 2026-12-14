@@ -11,4 +11,4 @@ Investigate this problem on a customer server with Skipper: $ARGUMENTS
 3. If the code of the app is in the current project, connect what you found to the code.
 4. Answer in Italian: what happens, the evidence (times, counts, the error), the likely cause, what to do.
 5. Hand over the fixes that need the user: `open_query` for a data fix (written, not run), `type_command` for a command on the server, or `start_investigation` to continue in Skipper.
-6. If you worked on an investigation already in Skipper: findings with `investigation_note` and, when it is over or the user asks, `investigation_close` with the outcome (cause, evidence, what was fixed or is left, a draft reply to the customer in Italian).
+6. If you worked on an investigation already in Skipper: findings with `investigation_note` and, when it is over or the user asks, `investigation_close` with the outcome (cause, evidence, what was fixed or is left) and, in `reply`, a draft reply to the customer in Italian, plain, in the formality of `replyTone` from `investigation_get` (lei, tu or voi).

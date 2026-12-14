@@ -609,6 +609,7 @@ pub fn run() {
             commands::investigation_save,
             commands::investigation_list,
             commands::investigation_get,
+            commands::investigation_reply,
             commands::investigation_images,
             commands::investigation_delete,
             commands::investigation_launch,

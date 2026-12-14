@@ -4,13 +4,14 @@
  * server's terminal and reads the brief by itself. Investigations stay in Skipper (history) and,
  * on a server shared with the team, go to the team archive without the original text.
  */
-import { Bot, ChevronDown, ChevronRight, ExternalLink, FileText, ImagePlus, Mail, Loader2, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { Bot, Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, ImagePlus, Mail, Loader2, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { elementAtDrop } from "../../lib/nativeDrop";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AGENT_NAMES, agentApi, api, googleApi, helpdeskApi, investigationApi, toAppError, type ConnectionConfig, type GmailThread, type HelpRequest, type Investigation, type ServerConfig } from "../../lib/api";
+import { AGENT_NAMES, agentApi, api, googleApi, helpdeskApi, investigationApi, toAppError, type ConnectionConfig, type GmailThread, type HelpRequest, type Investigation, type ReplyTone, type ServerConfig } from "../../lib/api";
 import { ALL_APPS, laravelApps } from "../laravel/apps";
-import { PUBLIC_DOMAINS, putHelpRequest } from "../../lib/helpdesk";
+import { PUBLIC_DOMAINS, putHelpRequest, requestOfThread, useHelpdesk } from "../../lib/helpdesk";
+import { gmailSearch } from "../helpdesk/HelpdeskPills";
 import { notify } from "../../lib/notify";
 import { confirmDialog } from "../../lib/dialog";
 import { confirmProd } from "../../lib/prodConfirm";
@@ -41,6 +42,32 @@ function loadDomains(): Record<string, string> {
   }
 }
 const gmailLink = (thread: string) => `https://mail.google.com/mail/u/0/#all/${thread}`;
+/** How formal the reply is, by customer (the server's group, or the server without one). */
+const TONE_KEY = "connector:replyTone";
+const TONES: { id: ReplyTone; label: string; title: string }[] = [
+  { id: "lei", label: "Lei", title: "Forma di cortesia: «Gentile …, Le scriviamo…»" },
+  { id: "tu", label: "Tu", title: "«Ciao …, ti scriviamo…»" },
+  { id: "voi", label: "Voi", title: "A un ufficio o a più persone: «Buongiorno a tutti, vi scriviamo…»" },
+];
+const customerKey = (s: ServerConfig) => s.group.trim() || s.id;
+function rememberedTone(s: ServerConfig | undefined): ReplyTone | null {
+  if (!s) return null;
+  try {
+    const t = JSON.parse(localStorage.getItem(TONE_KEY) ?? "{}")[customerKey(s)];
+    return t === "lei" || t === "tu" || t === "voi" ? t : null;
+  } catch {
+    return null;
+  }
+}
+function rememberTone(s: ServerConfig, t: ReplyTone) {
+  try {
+    const all = JSON.parse(localStorage.getItem(TONE_KEY) ?? "{}");
+    all[customerKey(s)] = t;
+    localStorage.setItem(TONE_KEY, JSON.stringify(all));
+  } catch {
+    /* not remembered */
+  }
+}
 const EVENT = "connector:investigation";
 
 /** Opens the dialog: a new investigation (optionally on a server), or an existing one. */
@@ -143,6 +170,18 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
   const [macClaude, setMacClaude] = useState<string | null | undefined>(undefined);
   const [status, setStatus] = useState<"aperta" | "chiusa">("aperta");
   const [outcome, setOutcome] = useState("");
+  /** Draft reply to the customer, its tone, and the tone the draft in the field was written in. */
+  const [reply, setReply] = useState("");
+  const [tone, setTone] = useState<ReplyTone>("lei");
+  const [toneTouched, setToneTouched] = useState(false);
+  const [replyTone, setReplyTone] = useState<ReplyTone>("lei");
+  const [replyEdited, setReplyEdited] = useState(false);
+  const [copied, setCopied] = useState(false);
+  /** The waiting helpdesk request of a mail taken «Da Gmail»: linked at the saving, solved at the closing. */
+  const [threadRequest, setThreadRequest] = useState<HelpRequest | null>(null);
+  const helpdesk = useHelpdesk();
+  const helpdeskRef = useRef(helpdesk);
+  helpdeskRef.current = helpdesk;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -213,6 +252,12 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
         setGuide(inv.guide);
         setStatus(inv.status);
         setOutcome(inv.outcome);
+        setReply(inv.reply ?? "");
+        if (inv.tone) {
+          setTone(inv.tone);
+          setToneTouched(true);
+        }
+        setReplyTone(inv.tone || "lei");
         setGmail(inv.gmailThread ?? null);
         setShots(await investigationApi.images(id).catch(() => []));
       })().catch((e) => setError(toAppError(e).message));
@@ -220,8 +265,8 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
 
   // An agent closed it or wrote a note while the dialog is open: history, and status and
   // outcome unless changed here.
-  const current = useRef({ existing, status, outcome });
-  current.current = { existing, status, outcome };
+  const current = useRef({ existing, status, outcome, reply });
+  current.current = { existing, status, outcome, reply };
   useEffect(() => {
     if (!existing?.id) return;
     const id = existing.id;
@@ -231,6 +276,11 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
         if (!c.existing) return;
         if (c.status === c.existing.status) setStatus(inv.status);
         if (c.outcome === c.existing.outcome) setOutcome(inv.outcome);
+        if (c.reply === c.existing.reply && inv.reply !== c.reply) {
+          setReply(inv.reply);
+          setReplyTone(inv.tone || "lei");
+          setReplyEdited(false);
+        }
         setExisting(inv);
       }, () => {});
     window.addEventListener(INVESTIGATIONS_CHANGED, reload);
@@ -238,6 +288,14 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
   }, [existing?.id]);
 
   const srv = servers.find((s) => s.id === server);
+  // The tone used with this customer last time, until chosen here.
+  useEffect(() => {
+    if (toneTouched) return;
+    const t = rememberedTone(srv);
+    if (t) setTone(t);
+  }, [srv, toneTouched]);
+  const linkedRequest = request ?? threadRequest ?? (existing?.request ? (helpdesk.find((r) => r.id === existing.request) ?? null) : null);
+  const mailLink = gmail ? gmailLink(gmail) : linkedRequest ? gmailSearch(linkedRequest) : null;
   const apps = useMemo(() => (srv ? laravelApps(srv, conns.filter((c) => c.serverId === srv.id)) : []), [srv, conns]);
   // The app named in the report (one only), until the user chooses.
   useEffect(() => {
@@ -358,6 +416,7 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
     setShots(fresh);
     setShotsDirty(true);
     setGmail(t.id);
+    if (!request) setThreadRequest(requestOfThread(helpdeskRef.current, t.messageIds ?? []));
     const ruled = fresh.filter((s) => s.discarded).length;
     // Back to the mail as it came: the whole text, the images as the rules left them (within 12).
     const base: CleanInfo = { busy: true, signatures: 0, discarded: ruled, notices: !!t.original && t.original !== t.text, original: { text: t.original || t.text, shots: fresh } };
@@ -408,18 +467,23 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
       // Unchanged here: what an agent (or a colleague) wrote meanwhile stays.
       status: existing && status === existing.status ? null : status,
       outcome: existing && outcome === existing.outcome ? null : outcome,
+      reply: existing && reply === existing.reply ? null : reply,
+      // The one shown (maybe remembered for the customer), unless it is the saved one.
+      tone: !existing || tone !== (existing.tone || "lei") ? tone : null,
       images: shotsDirty || !existing ? kept.map((s) => ({ name: s.name, mime: s.mime, data: s.dataUrl })) : null,
       gmailThread: gmail,
-      request: request?.id ?? null,
+      request: linkedRequest?.id ?? null,
       app: apps.length > 1 ? app : existing ? null : "",
     });
     const target = servers.find((s) => s.id === server);
     // Also on a second server of the same customer (prod and test): Claude chooses among them.
     if (mailDomain && target) void learnDomain(target, mailDomain);
-    if (request && !existing)
-      await helpdeskApi.update(request.id, "link", inv.id).then(putHelpRequest, (e) => notify(`Richiesta di assistenza: ${toAppError(e).message}`, "warn"));
+    const toLink = request ?? threadRequest;
+    if (toLink && !existing?.request)
+      await helpdeskApi.update(toLink.id, "link", inv.id).then(putHelpRequest, (e) => notify(`Richiesta di assistenza: ${toAppError(e).message}`, "warn"));
     setExisting(inv);
     setShotsDirty(false);
+    if (srv && toneTouched) rememberTone(srv, tone);
     try {
       if (guide.trim() && guide !== defaultGuide) localStorage.setItem(GUIDE_KEY, guide);
       else localStorage.removeItem(GUIDE_KEY);
@@ -496,6 +560,28 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
       await investigationApi.remove(existing.id);
       window.dispatchEvent(new Event(INVESTIGATIONS_CHANGED));
       onClose();
+    });
+
+  const chooseTone = (t: ReplyTone) => {
+    setTone(t);
+    setToneTouched(true);
+    if (srv) rememberTone(srv, t);
+  };
+
+  const copyReply = async () => {
+    await navigator.clipboard.writeText(reply.trim());
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  const regenerate = () =>
+    run("reply", async () => {
+      if (!existing) return;
+      if (replyEdited && reply.trim() && !(await confirmDialog({ title: "Sostituire la bozza?", body: "Hai modificato la bozza a mano: Claude la riscrive con la formalità scelta e le tue modifiche si perdono.", confirmLabel: "Rigenera" }))) return;
+      const text = await investigationApi.reply(existing.id, tone, outcome === existing.outcome ? null : outcome, reply);
+      setReply(text);
+      setReplyTone(tone);
+      setReplyEdited(false);
     });
 
   const label = "mb-1 block text-xs font-semibold text-zinc-500 uppercase";
@@ -726,6 +812,16 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
             </div>
           )}
 
+          {!existing && (
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-zinc-500 uppercase">Risposta al cliente</span>
+              <TonePills tone={tone} onChange={chooseTone} />
+              <span className="text-[11px] text-zinc-500">
+                l'agente scrive la bozza con questa formalità; Skipper la ricorda per {srv?.group.trim() ? `«${srv.group.trim()}»` : "il cliente"}
+                {threadRequest ? ` · la richiesta di assistenza «${threadRequest.title}» si collega all'indagine` : ""}
+              </span>
+            </div>
+          )}
           {existing && (
             <>
               <div className="mb-1 flex items-center gap-2">
@@ -735,7 +831,50 @@ function InvestigationDialog({ serverId, id, initialTitle, initialText, request,
                   <FileText className="size-3.5" /> Rapporto d'intervento
                 </button>
               </div>
-              <textarea className="field mb-3 h-20 resize-y" value={outcome} onChange={(e) => setOutcome(e.target.value)} placeholder="Causa trovata, cosa è stato corretto, risposta data al cliente…" />
+              <textarea className="field mb-3 h-20 resize-y" value={outcome} onChange={(e) => setOutcome(e.target.value)} placeholder="Causa trovata, prove, cosa è stato corretto o cosa resta da fare…" />
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-zinc-500 uppercase">Risposta al cliente</span>
+                <TonePills tone={tone} onChange={chooseTone} />
+                <span className="flex-1" />
+                <button
+                  className={`flex items-center gap-1 text-xs hover:underline disabled:opacity-50 ${reply.trim() && tone !== replyTone ? "font-semibold text-violet-600" : "text-sky-600"}`}
+                  onClick={() => void regenerate()}
+                  disabled={!!busy || (!outcome.trim() && !reply.trim())}
+                  title={!outcome.trim() && !reply.trim() ? "Scrivi prima l'esito: la bozza parte da lì" : "Claude scrive la bozza dalla segnalazione e dall'esito, con la formalità scelta"}
+                >
+                  {busy === "reply" ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} {reply.trim() ? "Rigenera" : "Genera la bozza"}
+                </button>
+                <button className="flex items-center gap-1 text-xs text-sky-600 hover:underline disabled:opacity-50" onClick={() => void copyReply()} disabled={!reply.trim()} title="Copia la bozza negli appunti">
+                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? "Copiata" : "Copia"}
+                </button>
+                {mailLink && (
+                  <button
+                    className="flex items-center gap-1 text-xs text-sky-600 hover:underline disabled:opacity-50"
+                    onClick={() => void copyReply().then(() => openUrl(mailLink))}
+                    disabled={!reply.trim()}
+                    title={gmail ? "Copia la bozza e apre la conversazione in Gmail: rispondi e incolla" : "Copia la bozza e cerca in Gmail la mail della richiesta di assistenza: rispondi e incolla"}
+                  >
+                    <Mail className="size-3.5" /> Copia e apri in Gmail
+                  </button>
+                )}
+              </div>
+              <textarea
+                className="field mb-1 h-32 resize-y"
+                value={reply}
+                onChange={(e) => {
+                  setReply(e.target.value);
+                  setReplyEdited(true);
+                }}
+                placeholder="La bozza della mail per il cliente: la scrive l'agente alla chiusura, oppure «Genera la bozza»."
+              />
+              <p className="mb-3 text-[11px] text-zinc-500">
+                {reply.trim() && tone !== replyTone ? `Scritta dando del ${replyTone}: «Rigenera» per riscriverla dando del ${tone}. ` : ""}
+                {linkedRequest
+                  ? linkedRequest.status === "risolta"
+                    ? `Richiesta di assistenza «${linkedRequest.title}»: risolta.`
+                    : `Richiesta di assistenza «${linkedRequest.title}»${linkedRequest.takenBy ? ` (presa da ${linkedRequest.takenBy})` : ""}: si segna risolta per tutti quando chiudi l'indagine.`
+                  : ""}
+              </p>
               {existing.events.length > 0 && (
                 <>
                   <span className={label}>Storia</span>
@@ -898,5 +1037,25 @@ export function InvestigationList({ serverId }: { serverId: string }) {
         </ul>
       )}
     </section>
+  );
+}
+
+/** Lei · Tu · Voi: how formal the reply to the customer is. */
+function TonePills({ tone, onChange }: { tone: ReplyTone; onChange: (t: ReplyTone) => void }) {
+  return (
+    <div className="flex overflow-hidden rounded border border-zinc-300 text-xs dark:border-zinc-700" role="radiogroup" aria-label="Formalità della risposta">
+      {TONES.map((t) => (
+        <button
+          key={t.id}
+          role="radio"
+          aria-checked={tone === t.id}
+          className={`px-2 py-0.5 ${tone === t.id ? "bg-violet-600 text-white" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"}`}
+          onClick={() => onChange(t.id)}
+          title={t.title}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
   );
 }

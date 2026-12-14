@@ -39,6 +39,12 @@ pub struct Investigation {
     /// `aperta` | `chiusa`.
     pub status: String,
     pub outcome: String,
+    /// Draft reply to the customer (by the agent at the closing, or regenerated in the dialog).
+    #[serde(default)]
+    pub reply: String,
+    /// How formal the reply is: `lei` | `tu` | `voi` (empty = not chosen: `lei`).
+    #[serde(default)]
+    pub tone: String,
     #[serde(default)]
     pub images: Vec<ImageInfo>,
     #[serde(default)]
@@ -102,6 +108,10 @@ pub struct InvestigationInput {
     #[serde(default)]
     pub outcome: Option<String>,
     #[serde(default)]
+    pub reply: Option<String>,
+    #[serde(default)]
+    pub tone: Option<String>,
+    #[serde(default)]
     pub images: Option<Vec<ImageInput>>,
     /// None keeps the thread already linked.
     #[serde(default)]
@@ -147,7 +157,7 @@ pub const DEFAULT_GUIDE: &str = "1. Capisci la segnalazione: cosa vede il client
 4. Codice: risali dal punto dell'errore (stack trace, route, controller, job, componente Vue) alla causa. git log per i cambiamenti recenti.
 5. Prima di correggere, riassumi all'utente cosa hai trovato e cosa proponi.
 6. Le correzioni si propongono: dati con propose_sql o propose_redis, codice con propose_file, sempre con il motivo. Nessun'altra modifica.
-7. Alla fine chiudi l'indagine con investigation_close; nell'esito: causa, prove (log, query, righe), cosa è stato corretto o cosa resta da fare, e una bozza di risposta al cliente in italiano, semplice e senza dettagli tecnici.";
+7. Alla fine chiudi l'indagine con investigation_close: in outcome causa, prove (log, query, righe), cosa è stato corretto o cosa resta da fare; in reply una bozza di risposta al cliente in italiano, semplice e senza dettagli tecnici, con la formalità indicata sotto.";
 
 /// Saves (creates or updates) an investigation; the screenshots when given.
 pub async fn save(state: &AppState, input: InvestigationInput) -> Result<Investigation> {
@@ -159,7 +169,8 @@ pub async fn save(state: &AppState, input: InvestigationInput) -> Result<Investi
             Investigation { id: uuid::Uuid::new_v4().to_string(), created: now(), status: "aperta".into(), by, ..Default::default() }
         }
     };
-    let before = (inv.title.clone(), inv.sent_text.clone(), inv.guide.clone(), inv.status.clone(), inv.outcome.clone(), inv.mask);
+    let fields = |i: &Investigation| (i.title.clone(), i.sent_text.clone(), i.guide.clone(), i.status.clone(), i.outcome.clone(), i.mask, i.reply.clone(), i.tone.clone());
+    let before = fields(&inv);
     inv.team_dirty = true;
     inv.server_id = server.id.clone();
     inv.server_name = server.name.clone();
@@ -179,6 +190,12 @@ pub async fn save(state: &AppState, input: InvestigationInput) -> Result<Investi
     if let Some(o) = input.outcome {
         inv.outcome = o;
     }
+    if let Some(r) = input.reply {
+        inv.reply = r;
+    }
+    if let Some(t) = input.tone {
+        inv.tone = tone(&t).to_string();
+    }
     if let Some(t) = input.gmail_thread.filter(|t| !t.is_empty()) {
         inv.gmail_thread = Some(t);
     }
@@ -197,7 +214,7 @@ pub async fn save(state: &AppState, input: InvestigationInput) -> Result<Investi
         };
     }
     // Only a real change wins over a colleague's (or an agent's) newer one.
-    if inv.updated_at.is_empty() || app_before != inv.app || before != (inv.title.clone(), inv.sent_text.clone(), inv.guide.clone(), inv.status.clone(), inv.outcome.clone(), inv.mask) {
+    if inv.updated_at.is_empty() || app_before != inv.app || before != fields(&inv) {
         inv.updated_at = stamp();
     }
     if let Some(images) = input.images {
@@ -276,7 +293,7 @@ pub fn agent_name(session: &AgentSession) -> String {
 }
 
 /// Closes an investigation with its outcome (from an agent, or Claude Code through Skipper).
-pub async fn close(state: &AppState, id: &str, outcome: &str, who: &str) -> Result<Investigation> {
+pub async fn close(state: &AppState, id: &str, outcome: &str, reply: Option<&str>, who: &str) -> Result<Investigation> {
     let mut inv = get(state, id).await?;
     let outcome = outcome.trim();
     if outcome.is_empty() {
@@ -285,6 +302,9 @@ pub async fn close(state: &AppState, id: &str, outcome: &str, who: &str) -> Resu
     let was_closed = inv.status == "chiusa";
     inv.status = "chiusa".into();
     inv.outcome = outcome.to_string();
+    if let Some(r) = reply.map(str::trim).filter(|r| !r.is_empty()) {
+        inv.reply = r.to_string();
+    }
     inv.updated_at = stamp();
     inv.team_dirty = true;
     inv.events.push(Event { at: now(), text: if was_closed { format!("Esito aggiornato da {who}") } else { format!("Chiusa da {who}") } });
@@ -329,6 +349,40 @@ pub async fn note_session(state: &AppState, session: &AgentSession, text: &str) 
     if let Some(id) = id {
         note(state, &id, text).await;
     }
+}
+
+/// The tone of a reply: `lei` (also for anything unknown), `tu` or `voi`.
+pub fn tone(t: &str) -> &'static str {
+    match t.trim() {
+        "tu" => "tu",
+        "voi" => "voi",
+        _ => "lei",
+    }
+}
+
+fn tone_words(t: &str) -> &'static str {
+    match tone(t) {
+        "tu" => "dai del tu al cliente: «Ciao <nome>,»",
+        "voi" => "dai del voi: scrivi a un ufficio o a più persone, «Buongiorno a tutti,»",
+        _ => "dai del lei al cliente: «Gentile <nome>,»",
+    }
+}
+
+/// A new draft reply to the customer, in the tone given, from the report and the outcome (and
+/// the current draft, rewritten). Not saved: the dialog saves it with the rest.
+/// `outcome`: the one in the dialog, maybe not saved yet (None: the saved one).
+pub async fn draft_reply(state: &AppState, id: &str, tone_wanted: &str, outcome: Option<&str>, current: &str) -> Result<String> {
+    let inv = get(state, id).await?;
+    let outcome = super::mask::free_text(outcome.unwrap_or(&inv.outcome));
+    if outcome.trim().is_empty() && current.trim().is_empty() {
+        bail!("manca l'esito: scrivi la causa trovata e cosa è stato fatto, poi genera la bozza");
+    }
+    let mut context = format!("Formalità: {}\n\n## Segnalazione del cliente\n\n{}\n\n## Esito dell'indagine\n\n{}\n", tone(tone_wanted), inv.sent_text.trim(), outcome.trim());
+    if !current.trim().is_empty() {
+        context.push_str(&format!("\n## Bozza attuale\n\n{}\n", current.trim()));
+    }
+    let answer = crate::ai::ask_text(crate::ai::AiRequest { task: crate::ai::AiTask::CustomerReply, context, question: None, model: String::new(), mask: true, truncated: false }).await?;
+    Ok(answer.trim().to_string())
 }
 
 /// File name of a screenshot on the server.
@@ -394,7 +448,8 @@ pub fn brief(inv: &Investigation, session: &AgentSession, resources: &[String], 
     }
     b.push_str("\n## Come procedere\n\n");
     b.push_str(if inv.guide.trim().is_empty() { DEFAULT_GUIDE } else { inv.guide.trim() });
-    b.push_str("\n\n## Regole\n\n- È un server di produzione dei clienti: query selettive (WHERE, LIMIT, intervalli di tempo), niente comandi pesanti.\n- Non leggere file con password o token e non cercare credenziali: Skipper le ha già.\n- Nessuna modifica fuori da propose_sql, propose_redis e propose_file.\n- Le scoperte vanno nella storia con investigation_note; a indagine finita (o quando l'utente lo chiede) chiudila con investigation_close e l'esito. Casi simili già visti: investigation_list.\n");
+    b.push_str(&format!("\n\nNella bozza di risposta al cliente (`reply` di investigation_close) {}.", tone_words(&inv.tone)));
+    b.push_str("\n\n## Regole\n\n- È un server di produzione dei clienti: query selettive (WHERE, LIMIT, intervalli di tempo), niente comandi pesanti.\n- Non leggere file con password o token e non cercare credenziali: Skipper le ha già.\n- Nessuna modifica fuori da propose_sql, propose_redis e propose_file.\n- Le scoperte vanno nella storia con investigation_note; a indagine finita (o quando l'utente lo chiede) chiudila con investigation_close, l'esito in `outcome` e la bozza di risposta al cliente in `reply`. Casi simili già visti: investigation_list.\n");
     if session.local {
         b.push_str("- Lavori dal Mac dell'utente: sul server arrivi solo con gli strumenti di Skipper; i comandi con `shell_exec` (quelli che non sono semplici letture li approva l'utente). Niente sudo se non serve davvero.\n");
     }

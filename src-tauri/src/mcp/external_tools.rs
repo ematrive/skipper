@@ -171,8 +171,8 @@ fn base_definitions() -> Vec<Value> {
     out.push(json!({
         "name": INV_CLOSE,
         "title": "Chiudi un'indagine",
-        "description": "Closes an investigation of Skipper (id from `investigation_list`) with its outcome: cause, evidence, what was fixed or what is left to do, and a draft reply to the customer in Italian, plain and without technical details. Use it when the investigation is over or the user asks; again to update the outcome. The user can reopen it in Skipper. Personal data is masked.",
-        "inputSchema": { "type": "object", "properties": { "server": server, "id": id, "outcome": { "type": "string" } }, "required": ["server", "id", "outcome"], "additionalProperties": false },
+        "description": "Closes an investigation of Skipper (id from `investigation_list`). `outcome`: cause, evidence, what was fixed or what is left to do. `reply`: a draft reply to the customer in Italian, plain and without technical details, in the formality of `replyTone` from `investigation_get` (lei, tu or voi), without signature. Use it when the investigation is over or the user asks; again to update the outcome. The user can reopen it in Skipper. Personal data is masked.",
+        "inputSchema": { "type": "object", "properties": { "server": server, "id": id, "outcome": { "type": "string" }, "reply": { "type": "string" } }, "required": ["server", "id", "outcome"], "additionalProperties": false },
         "annotations": w,
     }));
     out
@@ -194,7 +194,8 @@ async fn investigation<H: Host>(host: &H, server: &ServerConfig, name: &str, arg
         return Ok(text("Nota aggiunta all'indagine."));
     }
     let outcome = crate::mcp::mask::free_text(arg(args, "outcome").ok_or_else(|| anyhow!("manca «outcome»"))?);
-    let inv = investigate::close(state, &inv.id, &outcome, "Claude Code").await?;
+    let reply = arg(args, "reply").map(crate::mcp::mask::free_text);
+    let inv = investigate::close(state, &inv.id, &outcome, reply.as_deref(), "Claude Code").await?;
     let shared = crate::team::investigations::publish(state, &inv.id).await;
     Ok(text(format!("Indagine «{}» chiusa con l'esito.{shared}", inv.title)))
 }

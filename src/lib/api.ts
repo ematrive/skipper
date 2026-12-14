@@ -392,6 +392,10 @@ export interface Investigation {
   guide: string;
   status: "aperta" | "chiusa";
   outcome: string;
+  /** Draft reply to the customer (the agent's at the closing, or regenerated here). */
+  reply: string;
+  /** How formal the reply is ("" = not chosen: lei). */
+  tone: ReplyTone | "";
   images: { name: string; mime: string; size: number }[];
   events: { at: string; text: string }[];
   /** The Gmail thread it came from («Da Gmail…»). */
@@ -409,6 +413,7 @@ export interface Investigation {
   /** The Laravel app it is about (folder; empty = the server's default one). */
   app?: string;
 }
+export type ReplyTone = "lei" | "tu" | "voi";
 export interface InvestigationInput {
   id?: string | null;
   serverId: string;
@@ -419,6 +424,8 @@ export interface InvestigationInput {
   guide: string;
   status?: string | null;
   outcome?: string | null;
+  reply?: string | null;
+  tone?: ReplyTone | null;
   /** Omitted: keep the saved screenshots. */
   images?: { name: string; mime: string; data: string }[] | null;
   /** Omitted: keep the linked Gmail thread. */
@@ -485,6 +492,8 @@ export interface GmailThread {
   messages: { from: string; when: string; body: string }[];
   /** `text` before the fixed rules (legal notices…): «Ripristina la mail originale». */
   original: string;
+  /** Message-ID of each message (without `<>`): to find its helpdesk request. */
+  messageIds: string[];
 }
 export interface MailImage {
   name: string;
@@ -530,6 +539,8 @@ export interface HelpRequest {
   status: "attesa" | "presa" | "scartata" | "risolta" | "unita";
   /** Message-IDs of the customer's replies (and of the mails joined in). */
   followups: string[];
+  /** First Message-IDs of its other conversations (joined with «Unisci a…»). */
+  roots?: string[];
   /** `unita`: the request it was joined to. */
   mergedInto: string;
   classifiedBy: string;
@@ -582,6 +593,8 @@ export const investigationApi = {
   save: (input: InvestigationInput) => invoke<Investigation>("investigation_save", { input }),
   list: (serverId?: string) => invoke<Investigation[]>("investigation_list", { serverId: serverId ?? null }),
   get: (id: string) => invoke<Investigation>("investigation_get", { id }),
+  /** A new draft reply to the customer in `tone`, from the report and `outcome` (null: the saved one), rewriting `current`. Not saved. */
+  reply: (id: string, tone: ReplyTone, outcome: string | null, current: string) => invoke<string>("investigation_reply", { id, tone, outcome, current }),
   images: (id: string) => invoke<{ name: string; mime: string; dataUrl: string }[]>("investigation_images", { id }),
   remove: (id: string) => invoke<void>("investigation_delete", { id }),
   launch: (id: string, agent: string) => invoke<{ id: string; command: string; remotePort: number; firstMessage: string | null }>("investigation_launch", { id, agent }),

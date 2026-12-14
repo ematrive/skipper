@@ -583,6 +583,8 @@ async fn investigation_on_all_the_apps() {
         guide: String::new(),
         status: None,
         outcome: None,
+        reply: None,
+        tone: None,
         images: None,
         gmail_thread: None,
         request: None,
@@ -633,6 +635,8 @@ async fn investigation_brief_on_the_server() {
             guide: String::new(),
             status: None,
             outcome: None,
+            reply: None,
+            tone: None,
             images: Some(vec![ImageInput { name: "errore.png".into(), mime: "image/png".into(), data: format!("data:image/png;base64,{png}") }]),
             gmail_thread: None,
             request: None,
@@ -918,7 +922,7 @@ async fn host_tools_for_agents() {
     assert!(e);
     let inv = investigate::save(
         &state,
-        InvestigationInput { id: None, server_id: "srvh".into(), title: "Ordine fermo".into(), text: "t".into(), mask: true, sent_text: "t".into(), guide: String::new(), status: None, outcome: None, images: None, gmail_thread: None, request: None, app: None },
+        InvestigationInput { id: None, server_id: "srvh".into(), title: "Ordine fermo".into(), text: "t".into(), mask: true, sent_text: "t".into(), guide: String::new(), status: None, outcome: None, reply: None, tone: None, images: None, gmail_thread: None, request: None, app: None },
     )
     .await
     .unwrap();
@@ -934,11 +938,12 @@ async fn host_tools_for_agents() {
     assert!(!e && t.contains(&inv.id) && t.contains("\"current\":true"), "{t}");
     let (e, t) = tool("investigation_get", serde_json::json!({"id": inv.id})).await;
     assert!(!e && t.contains("Ordine fermo") && t.contains("Agente:"), "{t}");
-    let (e, t) = tool("investigation_close", serde_json::json!({"outcome": "Lock appeso; rispondere a mario.rossi@cliente.it"})).await;
+    let (e, t) = tool("investigation_close", serde_json::json!({"outcome": "Lock appeso; rispondere a mario.rossi@cliente.it", "reply": "Gentile Mario, scriva a mario.rossi@cliente.it"})).await;
     assert!(!e, "{t}");
     let closed = investigate::get(&state, &inv.id).await.unwrap();
     assert_eq!(closed.status, "chiusa");
     assert!(closed.outcome.contains("Lock appeso") && !closed.outcome.contains("mario.rossi@cliente.it"), "{}", closed.outcome);
+    assert!(closed.reply.starts_with("Gentile Mario") && !closed.reply.contains("mario.rossi@cliente.it"), "{}", closed.reply);
     assert!(closed.events.iter().any(|ev| ev.text.starts_with("Chiusa da")), "{:?}", closed.events);
     state.agents.end(&state, &start.id, "test").await;
 
