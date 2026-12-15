@@ -354,9 +354,10 @@ pub async fn ask<H: Host>(host: &H, server: &crate::model::ServerConfig, command
             json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "allow", "permissionDecisionReason": format!("Consentito in Skipper (server di produzione «{}»)", server.name) } })
         }
         Ok(d) => {
-            let why = d.reason.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
-            log("comando rifiutato", why.clone()).await;
-            let reason = format!("L'utente ha rifiutato in Skipper il comando sul server di produzione «{}»{}. Non eseguirlo e non aggirarlo con un altro comando: chiedi all'utente come procedere.", server.name, why.map(|r| format!(": {r}")).unwrap_or_default());
+            // A message («Rispondi…») is not a rejection, but «deny» is the only way for the model to read it.
+            let n = propose::not_approved(&d, "", &format!("il comando sul server di produzione «{}» NON è stato eseguito", server.name));
+            log(if n.reply { "messaggio dell'utente senza decidere" } else { "comando rifiutato" }, n.why.clone()).await;
+            let reason = if n.reply { n.text } else { format!("L'utente ha rifiutato in Skipper il comando sul server di produzione «{}»{}. Non eseguirlo e non aggirarlo con un altro comando: chiedi all'utente come procedere.", server.name, n.why.map(|r| format!(": {r}")).unwrap_or_default()) };
             json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason } })
         }
         Err(text) => {

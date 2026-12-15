@@ -840,7 +840,7 @@ export const agentApi = {
   fleetList: () => invoke<{ id: string; started: string; calls: number; servers: number }[]>("agent_fleet_list"),
   /** Brave mode: Claude Code on this Mac; the command goes to the Mac's terminal. */
   launchLocal: (id: string, appPath?: string | null) => invoke<{ id: string; command: string; remotePort: number; firstMessage: string | null }>("agent_launch_local", { id, appPath: appPath ?? null }),
-  decide: (id: string, decision: { approve: boolean; sql?: string | null; reason?: string | null; files?: { path: string; content: string }[] | null; command?: string | null; autoMinutes?: number | null; always?: boolean; secret?: string | null }) =>
+  decide: (id: string, decision: { approve: boolean; sql?: string | null; reason?: string | null; files?: { path: string; content: string }[] | null; command?: string | null; autoMinutes?: number | null; always?: boolean; secret?: string | null; /** «Rispondi…»: a message, with approve false (not a rejection). */ message?: string | null }) =>
     invoke<void>("agent_decide", { id, decision }),
   changes: (session: string) => invoke<AgentFileChange[]>("agent_changes", { session }),
   revert: (session: string, path: string) => invoke<string>("agent_revert", { session, path }),

@@ -83,6 +83,41 @@ pub struct Decision {
     /// seen by the agent.
     #[serde(default)]
     pub secret: Option<String>,
+    /// «Rispondi…»: a question or a remark, neither approving nor rejecting (with `approve: false`).
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// A decision that does not approve, as the agent and the log see it.
+pub struct NotApproved {
+    /// For the agent.
+    pub text: String,
+    /// The user's words (the reason of a rejection, or the message).
+    pub why: Option<String>,
+    /// «Rispondi…»: not a rejection.
+    pub reply: bool,
+}
+
+/// What the agent reads when `d` does not approve. `refused`: the sentence of a rejection
+/// («L'utente ha RIFIUTATO il comando: NON è stato eseguito.»); `outcome`: what did not happen,
+/// for a message («il comando NON è stato eseguito»). The tool call is the only way to the agent
+/// (it is waiting inside it), so a message closes the request too: it answers and proposes again.
+pub fn not_approved(d: &Decision, refused: &str, outcome: &str) -> NotApproved {
+    let clean = |s: &Option<String>| s.as_deref().map(str::trim).filter(|r| !r.is_empty()).map(String::from);
+    if let Some(m) = clean(&d.message) {
+        return NotApproved {
+            text: format!("L'utente non ha né approvato né rifiutato: prima di decidere ti scrive: «{m}». Per ora {outcome}. Non è un rifiuto: rispondigli o tieni conto di quello che dice, poi, se ha ancora senso, riproponi (anche modificato). Non aggirarlo con altri strumenti."),
+            why: Some(m),
+            reply: true,
+        };
+    }
+    let why = clean(&d.reason);
+    NotApproved { text: format!("{refused}{}", why.as_deref().map(|r| format!(" Motivo: {r}")).unwrap_or_default()), why, reply: false }
+}
+
+/// The log entry of a decision that does not approve.
+pub fn not_approved_action(n: &NotApproved, rejected: &str, subject: &str) -> String {
+    if n.reply { format!("{subject}: messaggio dell'utente senza decidere") } else { rejected.to_string() }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -217,12 +252,9 @@ pub async fn run<H: Host>(host: &H, session: &Arc<AgentSession>, tool: &str, arg
         Ok(Ok(d)) => d,
     };
     if !decision.approve {
-        let why = decision.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-        log(host, &proposal, "proposta rifiutata", &what, why).await;
-        return Ok(Output {
-            text: format!("L'utente ha RIFIUTATO la modifica: NON è stata applicata.{}", why.map(|r| format!(" Motivo: {r}")).unwrap_or_default()),
-            rows: None,
-        });
+        let n = not_approved(&decision, "L'utente ha RIFIUTATO la modifica: NON è stata applicata.", "la modifica NON è stata applicata");
+        log(host, &proposal, &not_approved_action(&n, "proposta rifiutata", "proposta"), &what, n.why.as_deref()).await;
+        return Ok(Output { text: n.text, rows: None });
     }
     let applied = if kind == "sql" {
         let edited = decision.sql.as_deref().map(str::trim).filter(|s| !s.is_empty());
@@ -366,9 +398,9 @@ async fn run_file<H: Host>(host: &H, session: &Arc<AgentSession>, args: &Value) 
         Ok(d) => d,
     };
     if !decision.approve {
-        let why = decision.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-        log(host, &proposal, "modifica ai file rifiutata", &what, why).await;
-        return Ok(Output { text: format!("L'utente ha RIFIUTATO la modifica: nessun file è stato cambiato.{}", why.map(|r| format!(" Motivo: {r}")).unwrap_or_default()), rows: None });
+        let n = not_approved(&decision, "L'utente ha RIFIUTATO la modifica: nessun file è stato cambiato.", "nessun file è stato cambiato");
+        log(host, &proposal, &not_approved_action(&n, "modifica ai file rifiutata", "modifica ai file"), &what, n.why.as_deref()).await;
+        return Ok(Output { text: n.text, rows: None });
     }
     // The final texts: the user's when edited in the dialog.
     let edited: std::collections::HashMap<String, String> = decision.files.unwrap_or_default().into_iter().map(|f| (f.path, f.content)).collect();
@@ -498,9 +530,9 @@ async fn run_api<H: Host>(host: &H, session: &Arc<AgentSession>, args: &Value) -
         Ok(d) => d,
     };
     if !decision.approve {
-        let why = decision.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-        log(host, &proposal, "chiamata API rifiutata", &what, why).await;
-        return Ok(Output { text: format!("L'utente ha RIFIUTATO la chiamata: NON è stata inviata.{}", why.map(|r| format!(" Motivo: {r}")).unwrap_or_default()), rows: None });
+        let n = not_approved(&decision, "L'utente ha RIFIUTATO la chiamata: NON è stata inviata.", "la chiamata NON è stata inviata");
+        log(host, &proposal, &not_approved_action(&n, "chiamata API rifiutata", "chiamata API"), &what, n.why.as_deref()).await;
+        return Ok(Output { text: n.text, rows: None });
     }
     let r = crate::api::run(state, &session.server_id, p.env_id.as_deref(), &p.request, Some(&p.item.id), Some(&format!("agente {}", session.agent))).await;
     let outcome = match &r {
@@ -732,6 +764,28 @@ pub async fn apply_sql(open: &OpenConnection, schema: Option<String>, stmts: &[S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn decision(reason: Option<&str>, message: Option<&str>) -> Decision {
+        serde_json::from_value(serde_json::json!({ "approve": false, "reason": reason, "message": message })).unwrap()
+    }
+
+    #[test]
+    fn not_approved_texts() {
+        let refused = "L'utente ha RIFIUTATO il comando: NON è stato eseguito.";
+        let outcome = "il comando NON è stato eseguito";
+        let n = not_approved(&decision(None, None), refused, outcome);
+        assert!(!n.reply && n.why.is_none() && n.text == refused);
+        let n = not_approved(&decision(Some(" troppo largo "), Some("  ")), refused, outcome);
+        assert!(!n.reply && n.text.ends_with("Motivo: troppo largo"));
+        assert_eq!(not_approved_action(&n, "comando rifiutato", "comando"), "comando rifiutato");
+        let n = not_approved(&decision(None, Some("perché anche vendor?")), refused, outcome);
+        assert!(n.reply && n.why.as_deref() == Some("perché anche vendor?"));
+        assert!(n.text.contains("«perché anche vendor?»") && n.text.contains("Per ora il comando NON è stato eseguito") && !n.text.contains("RIFIUTATO"));
+        assert_eq!(not_approved_action(&n, "comando rifiutato", "comando"), "comando: messaggio dell'utente senza decidere");
+        // Without «message» (older front ends) it still parses.
+        let d: Decision = serde_json::from_value(serde_json::json!({ "approve": false })).unwrap();
+        assert!(d.message.is_none());
+    }
 
     #[test]
     fn redis_lines() {

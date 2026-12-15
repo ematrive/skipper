@@ -1839,6 +1839,23 @@ await step("Prompt liberi: pagina nel menu, modello, Sistema, invio al Claude Co
   await p.getByRole("heading", { name: "Prompt" }).waitFor({ timeout: 5000 });
   await p.evaluate(async () => { const { setSetting } = await import("/src/lib/settings.ts"); setSetting("projectsView", false); window.__projects = []; window.__setClaude(null); window.__localClaude = false; });
 });
+await step("Comando proposto da un agente: «Rispondi…» manda un messaggio senza rifiutare", async () => {
+  // A reload starts the mock again: the proposal goes in before the page's scripts.
+  await p.addInitScript(() => {
+    if (sessionStorage.getItem("test:ps1")) return;
+    sessionStorage.setItem("test:ps1", "1");
+    window.__pending = [{ id: "ps1", session: "s1", serverId: "f1", serverName: "demo produzione", production: false, agent: "claude", resource: "Shell del server", resourceId: "f1", dbKind: null, kind: "shell", reason: "Cerco chi chiama syncRedisMachine. Solo lettura.", schema: "/var/www/app", db: null, created: new Date().toISOString(), items: [{ text: "grep -rn syncRedisMachine app vendor | head", count: null, note: null, before: { timeout: 120, strict: false, class: "ask", maxAuto: 30 } }] }];
+  });
+  await p.reload();
+  await p.getByRole("button", { name: "Rispondi…" }).click({ timeout: 8000 });
+  const send = p.getByRole("button", { name: "Invia", exact: true });
+  if (await send.isEnabled()) throw new Error("Invia attivo con il messaggio vuoto");
+  await p.getByPlaceholder("Una domanda o una precisazione", { exact: false }).fill("perché anche vendor?");
+  await send.click();
+  await p.getByRole("button", { name: "Rispondi…" }).waitFor({ state: "detached", timeout: 3000 });
+  const d = await p.evaluate(() => window.__decided);
+  if (d?.id !== "ps1" || d.decision.approve !== false || d.decision.message !== "perché anche vendor?" || d.decision.reason !== null) throw new Error("decisione: " + JSON.stringify(d));
+});
 await step("nessun errore nella pagina", async () => { if (errors.length) throw new Error(errors.slice(0, 5).join(" | ")); });
 await browser.close();
 await server.close();

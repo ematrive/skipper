@@ -404,9 +404,9 @@ async fn decide<H: Host>(host: &H, proposal: &Proposal, what: &str, rejected: &s
     if decision.approve {
         return Ok(None);
     }
-    let why = decision.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-    propose::log(host, proposal, rejected, what, why).await;
-    Ok(Some(format!("L'utente ha RIFIUTATO: non è successo niente.{}", why.map(|r| format!(" Motivo: {r}")).unwrap_or_default())))
+    let n = propose::not_approved(&decision, "L'utente ha RIFIUTATO: non è successo niente.", "non è successo niente");
+    propose::log(host, proposal, &propose::not_approved_action(&n, rejected, "azione Node-RED"), what, n.why.as_deref()).await;
+    Ok(Some(n.text))
 }
 
 fn reason_of(args: &Value) -> Result<&str> {
@@ -868,9 +868,9 @@ pub async fn propose<H: Host>(host: &H, session: &Arc<AgentSession>, args: &Valu
             Ok(d) => d,
         };
         if !decision.approve {
-            let why = decision.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-            propose::log(host, &proposal, "modifica Node-RED rifiutata", &what, why).await;
-            return Ok(Output { text: format!("L'utente ha RIFIUTATO la modifica: i flussi NON sono cambiati.{}", why.map(|r| format!(" Motivo: {r}")).unwrap_or_default()), rows: None });
+            let n = propose::not_approved(&decision, "L'utente ha RIFIUTATO la modifica: i flussi NON sono cambiati.", "i flussi NON sono cambiati");
+            propose::log(host, &proposal, &propose::not_approved_action(&n, "modifica Node-RED rifiutata", "modifica Node-RED"), &what, n.why.as_deref()).await;
+            return Ok(Output { text: n.text, rows: None });
         }
     }
     let by = super::log_actor(&session.agent);

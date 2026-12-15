@@ -536,9 +536,9 @@ pub async fn run<H: Host>(host: &H, session: &Arc<AgentSession>, args: &Value) -
                 }
             };
             if !decision.approve {
-                let why = decision.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-                audit(host, session, "comando rifiutato", &format!("{command}\nMotivo dell'agente: {reason}"), why).await;
-                return Ok(Output { text: format!("L'utente ha RIFIUTATO il comando: NON è stato eseguito.{}", why.map(|r| format!(" Motivo: {r}")).unwrap_or_default()), rows: None });
+                let n = propose::not_approved(&decision, "L'utente ha RIFIUTATO il comando: NON è stato eseguito.", "il comando NON è stato eseguito");
+                audit(host, session, &propose::not_approved_action(&n, "comando rifiutato", "comando"), &format!("{command}\nMotivo dell'agente: {reason}"), n.why.as_deref()).await;
+                return Ok(Output { text: n.text, rows: None });
             }
             let mut how = "approvato".to_string();
             if let Some(c) = decision.command.as_deref().map(str::trim).filter(|c| !c.is_empty() && *c != command) {

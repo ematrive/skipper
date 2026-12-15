@@ -3,7 +3,7 @@
  * (editable SQL), the rows they touch now, and Approva / Rifiuta. Shown wherever the user is;
  * nothing is written before the approval.
  */
-import { Bot, Cable, Check, Database, FileCode2, Fingerprint, KeyRound, LayoutDashboard, ShieldAlert, Sparkles, X } from "lucide-react";
+import { Bot, Cable, Check, Database, FileCode2, Fingerprint, KeyRound, LayoutDashboard, MessageSquare, ShieldAlert, Sparkles, X } from "lucide-react";
 import { SecretInput } from "../../lib/SecretInput";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -356,10 +356,10 @@ function ProdGuardDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [why, setWhy] = useState("");
-  const decide = async (approve: boolean) => {
+  const decide = async (approve: boolean, reply = false) => {
     setBusy(true);
     try {
-      await agentApi.decide(p.id, { approve, sql: null, reason: approve ? null : why.trim() || null, files: null, command: null, autoMinutes: null });
+      await agentApi.decide(p.id, { approve, sql: null, reason: approve || reply ? null : why.trim() || null, files: null, command: null, autoMinutes: null, message: reply ? why.trim() : null });
       onDone();
     } catch (e) {
       setError(toAppError(e).message);
@@ -379,13 +379,16 @@ function ProdGuardDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }
         <div className="space-y-3 px-5 py-4 text-sm">
           <pre className="max-h-64 overflow-auto rounded border border-zinc-200 bg-zinc-50 p-2 font-mono text-xs whitespace-pre-wrap select-text dark:border-zinc-700 dark:bg-zinc-950">{p.items[0]?.text}</pre>
           {p.schema && <p className="text-xs text-zinc-500">Dalla sessione di Claude Code in {p.schema}</p>}
-          <input className="field text-xs" placeholder="Perché no (facoltativo, lo legge Claude Code)" value={why} onChange={(e) => setWhy(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !busy && void decide(false)} />
+          <input className="field text-xs" placeholder="Perché no, o una domanda per Claude Code (la legge lui)" value={why} onChange={(e) => setWhy(e.target.value)} />
           <p className="text-xs text-zinc-500">Il comando parte dal Mac solo se lo consenti; in ogni caso finisce nel registro produzione. Se non rispondi, dopo 9 minuti Claude Code lo chiede nel suo terminale.</p>
           {error && <p className="text-xs text-red-600">{error}</p>}
         </div>
         <footer className="flex justify-end gap-2 border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
           <button className="btn" disabled={busy} onClick={() => void decide(false)}>
             <X className="size-4" /> Rifiuta
+          </button>
+          <button className="btn" disabled={busy || !why.trim()} onClick={() => void decide(false, true)} title="Manda il testo a Claude Code senza consentire né rifiutare: il comando non parte, Claude Code risponde e, se serve, lo ripropone">
+            <MessageSquare className="size-4" /> Rispondi
           </button>
           <button className="btn btn-danger" disabled={busy} onClick={() => void decide(true)}>
             <Check className="size-4" /> Consenti
@@ -512,7 +515,8 @@ function ProposalDialog({ p, more, onDone }: { p: AgentProposal; more: number; o
   /** Why this command stays out of the «approva automaticamente» window (shell, interpreter, root…). */
   const noAuto = p.kind === "shell" && p.items[0]?.before?.noAuto ? String(p.items[0].before.noAuto) : null;
   const editedFiles = p.kind === "file" ? p.items.filter((i) => texts[i.text] !== proposed[i.text]).map((i) => i.text) : [];
-  const [rejecting, setRejecting] = useState(false);
+  /** The row of the footer: «Rifiuta…» (a reason) or «Rispondi…» (a message, not a rejection). */
+  const [mode, setMode] = useState<null | "reject" | "reply">(null);
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -532,7 +536,8 @@ function ProposalDialog({ p, more, onDone }: { p: AgentProposal; more: number; o
       await agentApi.decide(p.id, {
         approve,
         sql: approve && edited && p.kind === "sql" ? sql : null,
-        reason: approve ? null : why.trim() || null,
+        reason: approve || mode === "reply" ? null : why.trim() || null,
+        message: !approve && mode === "reply" ? why.trim() : null,
         files: approve && editedFiles.length ? editedFiles.map((path) => ({ path, content: texts[path] })) : null,
         command: approve && p.kind === "shell" && edited ? command : null,
         autoMinutes: approve && p.kind === "shell" && !strict && autoMinutes > 0 ? autoMinutes : null,
@@ -668,15 +673,28 @@ function ProposalDialog({ p, more, onDone }: { p: AgentProposal; more: number; o
         </div>
         {error && <p className="mx-5 mb-2 rounded bg-red-50 px-3 py-2 text-xs whitespace-pre-wrap text-red-800 select-text dark:bg-red-950 dark:text-red-300">{error}</p>}
         <footer className="flex items-center gap-2 border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-          {rejecting ? (
+          {mode ? (
             <>
-              <input className="field flex-1" autoFocus placeholder={`Perché no (${lowName(name)} lo legge)…`} value={why} onChange={(e) => setWhy(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void decide(false)} />
-              <button className="btn" onClick={() => setRejecting(false)} disabled={busy}>
+              <input
+                className="field flex-1"
+                autoFocus
+                placeholder={mode === "reply" ? `Una domanda o una precisazione: ${p.kind === "shell" ? "il comando non parte" : "non si applica niente"}, ${lowName(name)} risponde e può riproporre…` : `Perché no (${lowName(name)} lo legge)…`}
+                value={why}
+                onChange={(e) => setWhy(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !busy && (mode === "reject" || why.trim()) && void decide(false)}
+              />
+              <button className="btn" onClick={() => setMode(null)} disabled={busy}>
                 Indietro
               </button>
-              <button className="btn" onClick={() => void decide(false)} disabled={busy}>
-                <X className="size-4" /> Rifiuta
-              </button>
+              {mode === "reply" ? (
+                <button className="btn btn-primary" onClick={() => void decide(false)} disabled={busy || !why.trim()}>
+                  <MessageSquare className="size-4" /> Invia
+                </button>
+              ) : (
+                <button className="btn" onClick={() => void decide(false)} disabled={busy}>
+                  <X className="size-4" /> Rifiuta
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -684,8 +702,11 @@ function ProposalDialog({ p, more, onDone }: { p: AgentProposal; more: number; o
                 Niente è stato scritto.{" "}
                 {p.kind === "shell" ? `Approvando, Skipper esegue il comando sul server e passa l'output ${aName(name)}.` : p.kind === "sql" ? "Approvando, le istruzioni girano in una transazione." : p.kind === "file" ? "Approvando, Skipper salva una copia dei file e li scrive tutti o nessuno." : p.kind === "api" ? `Approvando, Skipper invia la richiesta con le credenziali dell'ambiente e passa la risposta ${aName(name)}.` : p.kind === "nodered_action" ? noderedAction(p).footer : p.kind === "nodered" ? "Approvando, Skipper salva una copia dei flussi (la trovi in «Copie dei flussi» della risorsa) e fa il deploy: ripartono solo i flussi modificati. Se nel frattempo qualcuno ha fatto un deploy dall'editor, non cambia nulla." : "Approvando, i comandi vengono eseguiti in ordine."}
               </span>
-              <button className="btn" onClick={() => setRejecting(true)} disabled={busy}>
+              <button className="btn" onClick={() => setMode("reject")} disabled={busy}>
                 <X className="size-4" /> Rifiuta…
+              </button>
+              <button className="btn" onClick={() => setMode("reply")} disabled={busy} title={`Scrivi ${aName(name)} senza approvare né rifiutare: una domanda o una precisazione. Risponde e, se serve, ripropone`}>
+                <MessageSquare className="size-4" /> Rispondi…
               </button>
               <button className={`btn ${p.production || risk || strict || sudoOn ? "btn-danger" : "btn-primary"}`} onClick={() => void decide(true)} disabled={busy || (p.kind === "sql" && !sql.trim()) || (p.kind === "shell" && !command.trim())}>
                 {touchId ? <Fingerprint className="size-4" /> : <Check className="size-4" />} {p.kind === "shell" ? (edited ? "Esegui con le modifiche" : p.production ? "Esegui su PRODUZIONE" : "Esegui") : p.production ? "Applica su PRODUZIONE" : edited ? "Approva con le modifiche" : "Approva"}
