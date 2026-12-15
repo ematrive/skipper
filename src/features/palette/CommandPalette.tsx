@@ -3,7 +3,7 @@
  * first), a saved query or a tool, by typing a few letters of it.
  */
 import { windowApi } from "../../lib/window";
-import { SPLIT_TOOLS, toolPane } from "../../lib/toolPanes";
+import { splitTools, toolPane } from "../../lib/toolPanes";
 import { fuzzy } from "../../lib/fuzzy";
 import { useAiBlocked } from "../ai/AiButton";
 import { openChat } from "../ai/chatStore";
@@ -244,7 +244,7 @@ export function CommandPalette({
       act(`split-term-${c.id}`, Columns2, `Affianca ${c.name} · Terminale`, () => actions.split(`${c.id}#terminal`), "vista affiancata terminale shell server");
       act(`split-files-${c.id}`, Columns2, `Affianca ${c.name} · File`, () => actions.split(`${c.id}#files`), "vista affiancata file cartelle server");
     }
-    for (const t of SPLIT_TOOLS) act(`split-tool-${t.id}`, Columns2, `Affianca ${t.label}`, () => actions.split(toolPane(t.id)), `vista affiancata strumento ${t.words}`);
+    for (const t of splitTools(projectsView)) act(`split-tool-${t.id}`, Columns2, `Affianca ${t.label}`, () => actions.split(toolPane(t.id)), `vista affiancata strumento ${t.words}`);
     if (aiOn) act("ai-ask", Sparkles, "Assistente: chiedi… (⌘J)", () => askClaude(), "assistente ai chat domanda claude code spiega aiuto server guida");
     act("investigation", Bot, current?.serverName ? `Nuova indagine su ${current.serverName}` : "Nuova indagine", () => openInvestigation({ serverId: current?.serverId }), "agente opencode codex segnalazione cliente mail screenshot errore bug");
     act("fleet", Bot, "Agente su tutti i server (Claude Code, sola lettura)", () => void startFleet().catch(() => {}), "claude flotta clienti domande confronta tutti");

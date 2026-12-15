@@ -107,6 +107,8 @@ export function PromptsPane({
   const blocked = aiBlocked(aiVersion, settings.aiEnabled);
   const listPane = usePaneSize("prompts:list", { def: 220, min: 160, max: 420 });
   const sidePane = usePaneSize("prompts:side", { edge: "start", def: 320, min: 240, max: 560 });
+  // Narrow: the column goes under the text, with its own height.
+  const sideBelow = usePaneSize("prompts:sideBelow", { axis: "y", edge: "start", def: 300, min: 140, max: 700 });
   const off = settings.promptChecksOff as CheckId[];
   const projectId = project?.id;
   const projectName = project?.name;
@@ -708,7 +710,7 @@ export function PromptsPane({
 
   // ---------- view ----------
   const q = iv?.questions[iv.i];
-  // Narrow (one side of «Affianca»): the list becomes a menu above the text.
+  // Narrow (one side of «Affianca»): the list becomes a menu above the text, and the column goes under it.
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
@@ -719,7 +721,7 @@ export function PromptsPane({
     return () => ro.disconnect();
   }, []);
   return (
-    <div className="flex h-full min-h-0" ref={rootRef}>
+    <div className={`flex h-full min-h-0 ${narrow ? "flex-col" : ""}`} ref={rootRef}>
       {!narrow && (
       <aside className="relative flex shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800" style={{ width: listPane.size }}>
         <div className="flex items-center gap-1 border-b border-zinc-200 p-2 dark:border-zinc-800">
@@ -754,7 +756,7 @@ export function PromptsPane({
       </aside>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {draft ? (
           <>
             {narrow && (
@@ -921,8 +923,8 @@ export function PromptsPane({
       </div>
 
       {draft && (
-        <aside className="relative shrink-0 border-l border-zinc-200 text-sm dark:border-zinc-800" style={{ width: sidePane.size }}>
-          {sidePane.handle}
+        <aside className={`relative shrink-0 border-zinc-200 text-sm dark:border-zinc-800 ${narrow ? "border-t" : "border-l"}`} style={narrow ? { height: sideBelow.size } : { width: sidePane.size }}>
+          {narrow ? sideBelow.handle : sidePane.handle}
           <div className="h-full overflow-y-auto">
           {/* The Intervista */}
           <section className="border-b border-zinc-200 p-3 dark:border-zinc-800">

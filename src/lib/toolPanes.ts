@@ -2,13 +2,15 @@
  * Tools that can be shown side by side («Affianca»): one instance each, so never on both sides.
  * Their pane id is `tool:<name>`.
  */
-import { BookmarkCheck, LifeBuoy, Diff, GitCompare, HelpCircle, KeyRound, LayoutDashboard, Layers, ListChecks, MessageSquareText, Newspaper, NotebookPen, Plug, ScrollText, SquareTerminal, type LucideIcon } from "lucide-react";
+import { BookmarkCheck, LifeBuoy, Diff, FolderGit2, GitCompare, HelpCircle, Home, KeyRound, LayoutDashboard, Layers, ListChecks, MessageSquareText, Newspaper, NotebookPen, Plug, ScrollText, SquareTerminal, type LucideIcon } from "lucide-react";
 
 export const TOOL_PREFIX = "tool:";
 
-export type SplitTool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "passwords" | "notes" | "prompts" | "assistance" | "news" | "mcp";
+export type SplitTool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "passwords" | "notes" | "prompts" | "assistance" | "news" | "mcp" | "home" | "projects";
 
 export const SPLIT_TOOLS: { id: SplitTool; label: string; icon: LucideIcon; words: string }[] = [
+  { id: "home", label: "Home", icon: Home, words: "home inizio in corso recenti oggi" },
+  { id: "projects", label: "Multitasking", icon: FolderGit2, words: "multitasking progetti claude code sessioni tmux" },
   { id: "procedures", label: "Procedure", icon: ListChecks, words: "procedura runbook passi" },
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, words: "monitor stato clienti" },
   { id: "multi", label: "Query multi-server", icon: Layers, words: "query più clienti" },
@@ -25,6 +27,9 @@ export const SPLIT_TOOLS: { id: SplitTool; label: string; icon: LucideIcon; word
   { id: "mcp", label: "Servizi MCP", icon: Plug, words: "mcp strumenti servizi task ore" },
   { id: "help", label: "Guida", icon: HelpCircle, words: "guida manuale aiuto" },
 ];
+
+/** The tools offered: «Multitasking» only when it is switched on (Impostazioni). */
+export const splitTools = (projectsView: boolean) => SPLIT_TOOLS.filter((t) => t.id !== "projects" || projectsView);
 
 export const toolPane = (t: SplitTool) => `${TOOL_PREFIX}${t}`;
 

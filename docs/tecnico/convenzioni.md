@@ -45,7 +45,7 @@ Come è organizzato il codice e quali regole seguire quando si aggiunge qualcosa
 - Uno strumento nuovo tocca più punti, da tenere allineati:
   - l'unione `Tool` (`App.tsx`, `onTool` in `Sidebar.tsx`, `PaletteActions.tool` in `CommandPalette.tsx`, `openTool` in `lib/nav.ts`);
   - `TOOL_INFO` in `Sidebar.tsx` e `DEFAULT_LAYOUT` in `lib/sidebarLayout.ts` (barra laterale);
-  - `SPLIT_TOOLS` in `lib/toolPanes.ts`, lo `switch` di `toolView` in `App.tsx` e `paneLabel` in `lib/rightTabs.ts` se è affiancabile (la palette aggiunge da sola «Affianca X»);
+  - `SPLIT_TOOLS` in `lib/toolPanes.ts`, lo `switch` di `toolView` in `App.tsx` e `paneLabel` in `lib/rightTabs.ts` se è affiancabile (la palette aggiunge da sola «Affianca X»); uno strumento che si accende nelle Impostazioni va escluso in `splitTools` quando è spento;
   - `ALL_TOOLS` in `lib/toolOrder.tsx` se è una scheda di server o di Questo Mac.
 - Per aprire una vista caricata in lazy dall'esterno si usa «richiesta in sospeso + `CustomEvent` + take» (`settingsNav.ts`, `mcpSaved.ts`), con eventi `connector:*`.
 - Le viste nascoste restano montate: timer e aggiornamenti automatici si fermano con `useActive()` (`lib/active.tsx`).

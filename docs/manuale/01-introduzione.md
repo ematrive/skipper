@@ -99,7 +99,7 @@ Accanto ad **Affianca**, nell'intestazione in alto (di un server, di Questo Mac,
 - **Riordinare**: trascina un fissato a destra o a sinistra degli altri.
 - **Togliere**: tasto destro sul fissato → **Togli dai fissati**, oppure dal tasto destro nella barra laterale.
 
-I fissati sono gli stessi in ogni intestazione e restano salvati. La Home e le Impostazioni non hanno **Affianca** e quindi nemmeno i fissati. Se elimini la risorsa, il server o la pagina a cui portano, il fissato sparisce da solo. Con la vista affiancata i fissati sono solo sul lato sinistro.
+I fissati sono gli stessi in ogni intestazione e restano salvati. Le Impostazioni non hanno **Affianca** e quindi nemmeno i fissati. Se elimini la risorsa, il server o la pagina a cui portano, il fissato sparisce da solo. Con la vista affiancata i fissati sono solo sul lato sinistro.
 
 ## Vista affiancata
 
@@ -107,7 +107,7 @@ Per lavorare su due risorse insieme (per esempio produzione e sviluppo dello ste
 
 - **un server, già sulla sezione che serve**: nell'elenco ogni server ha le voci **Terminale**, **File**, **Host**, **Docker** e **Panoramica** (scrivi per esempio «delta term»), così due terminali o due File di server diversi stanno uno accanto all'altro. Dal tasto destro su un server, **Apri affiancato** ha le stesse voci;
 - **lo stesso server una seconda volta**: per esempio File a sinistra e Terminale a destra, o due terminali. Il lato destro è indipendente: le sue schede del terminale sono nuove (con tmux, sessioni sue) e non vengono ricordate al riavvio, che riprende quelle del lato sinistro;
-- **uno strumento**: Procedure, Dashboard, Query e Comandi su più server, Registro produzione, Confronti, Profili di copia, Password, Note, Notizie e Guida (gruppo **Strumenti** dell'elenco, tasto destro sullo strumento nella barra laterale → **Apri affiancato**, o ⌘K → **Affianca Procedure**…). Anche uno strumento a sinistra ha **Affianca** nella sua barra sottile in alto. Ogni strumento sta su un lato solo;
+- **uno strumento**: Home, Multitasking (se l'hai acceso), Procedure, Dashboard, Query e Comandi su più server, Registro produzione, Confronti, Profili di copia, Password, Note, Notizie e Guida (gruppo **Strumenti** dell'elenco, tasto destro sullo strumento nella barra laterale → **Apri affiancato**, o ⌘K → **Affianca Procedure**…). Anche uno strumento a sinistra ha **Affianca** nella sua barra sottile in alto. Ogni strumento sta su un lato solo;
 - **Questo Mac** e le **pagine web**: vedi [Affiancare il Mac a un server](093-questo-mac.md#affiancare-il-mac-a-un-server).
 
 In cima all'elenco di **Affianca** scegli le **dimensioni** di partenza dei due lati: **1/3 · 2/3**, **½ · ½** o **2/3 · 1/3** (il primo numero è il lato di sinistra, quello già aperto). Si cambiano con un clic o con <kbd>Tab</kbd> mentre scrivi; se i due lati sono già affiancati, si adattano subito alla dimensione scelta. Ogni lato resta largo almeno circa 420 px: in una finestra stretta la divisione si avvicina alla dimensione scelta senza raggiungerla, e la scelta resta comunque evidenziata finché non sposti la barra. La scelta resta salvata e vale anche quando affianchi dal tasto destro o dalla palette; poi la barra centrale si può sempre trascinare.

@@ -12,11 +12,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Bot, FolderGit2, FolderOpen, GitBranch, LayoutGrid, MessageSquareText, Pencil, Plus, RefreshCw, Search, Server, SquareTerminal, Star, Trash2, X } from "lucide-react";
+import { Bot, FolderGit2, FolderOpen, GitBranch, LayoutGrid, MessageSquareText, PanelLeft, Pencil, Plus, RefreshCw, Search, Server, SquareTerminal, Star, Trash2, X } from "lucide-react";
 import { api, errMsg, RESOURCES_CLOSED, serverConn, type ConnectionConfig, type ServerConfig } from "../../lib/api";
 import { confirmDialog } from "../../lib/dialog";
 import { notify } from "../../lib/notify";
-import { ActiveContext, PaneContext, useActive } from "../../lib/active";
+import { ActiveContext, PaneContext, useActive, useActiveSide } from "../../lib/active";
 import { usePaneSize } from "../../lib/colwidths";
 import { navigate, openTool, setNavInterceptor, type NavRequest } from "../../lib/nav";
 import { useSettings } from "../../lib/settings";
@@ -617,11 +617,13 @@ export function ProjectsView(editing: Editing) {
     }
     return true;
   };
+  // Side by side, only on the active side: the other side's requests go there.
+  const activeSide = useActiveSide();
   useEffect(() => {
-    if (!active) return;
+    if (!active || !activeSide) return;
     setNavInterceptor((r) => navRef.current(r));
     return () => setNavInterceptor(null);
-  }, [active]);
+  }, [active, activeSide]);
 
   // A prompt opened from «Note» or ⌘K (lib/prompts.ts): its project's tab, on «Prompt».
   // Taken in an effect, not in useState's initializer: React may call that twice, and the second
@@ -797,6 +799,17 @@ export function ProjectsView(editing: Editing) {
  */
 function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, servers, server, prompts }: { conn: ConnectionConfig; visible: boolean; req: TermRequest | null; path: string | null; filesReq: { path: string; n: number } | null; side: React.ReactNode; sub: string; onSub: (s: string) => void; servers: ServerConfig[]; server: (s: ServerConfig) => React.ReactNode; /** «Prompt» (a project's tab, not the other sessions'). */ prompts: React.ReactNode }) {
   const pane = usePaneSize("projectSide", { def: 320, min: 220, max: 640 });
+  // Narrow (one side of «Affianca»): the project's column only on demand, over the rest.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => el.clientWidth && setNarrow(el.clientWidth < 900));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // A server removed from the project (or deleted): back to the terminal.
   const shown = sub === "terminal" || sub === "files" || (sub === "prompt" && prompts) || servers.some((s) => s.id === sub) ? sub : "terminal";
   const [seen, setSeen] = useState<string[]>([]);
@@ -808,7 +821,7 @@ function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, ser
   }, [shown, first, path]);
   const goto = filesReq ?? first;
   const subTab = (id: string, label: React.ReactNode, title: string, disabled = false) => (
-    <button key={id} className={`flex shrink-0 items-center gap-1.5 rounded px-2 py-0.5 text-xs disabled:opacity-40 ${shown === id ? "bg-sky-600 text-white" : "hover:bg-zinc-200 dark:hover:bg-zinc-800"}`} disabled={disabled} onClick={() => onSub(id)} title={title}>
+    <button key={id} className={`flex shrink-0 items-center gap-1.5 rounded px-2 py-0.5 text-xs disabled:opacity-40 ${shown === id ? "bg-sky-600 text-white" : "hover:bg-zinc-200 dark:hover:bg-zinc-800"}`} disabled={disabled} onClick={() => (onSub(id), setSideOpen(false))} title={title}>
       {label}
     </button>
   );
@@ -818,8 +831,8 @@ function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, ser
     </div>
   );
   return (
-    <div className="flex h-full">
-      {side && (
+    <div className="flex h-full" ref={rootRef}>
+      {side && !narrow && (
         <aside className="relative shrink-0 border-r border-zinc-200 dark:border-zinc-800" style={{ width: pane.size }}>
           <div className="h-full overflow-y-auto p-3">{side}</div>
           {pane.handle}
@@ -827,6 +840,11 @@ function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, ser
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 px-2 py-1 dark:border-zinc-800">
+          {side && narrow && (
+            <button className={`flex shrink-0 items-center rounded px-1.5 py-0.5 text-xs ${sideOpen ? "bg-zinc-200 dark:bg-zinc-800" : "hover:bg-zinc-200 dark:hover:bg-zinc-800"}`} onClick={() => setSideOpen((v) => !v)} title="Il progetto: stato, sessioni, Claude Code e server (in un pannello stretto si apre sopra)" data-project-side-toggle>
+              <PanelLeft className="size-3.5" />
+            </button>
+          )}
           {subTab(
             "terminal",
             <>
@@ -863,6 +881,11 @@ function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, ser
           )}
         </div>
         <div className="relative min-h-0 flex-1">
+          {side && narrow && sideOpen && (
+            <aside className="absolute inset-y-0 left-0 z-20 border-r border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-950" style={{ width: "min(320px, 85%)" }}>
+              <div className="h-full overflow-y-auto p-3">{side}</div>
+            </aside>
+          )}
           {layer("terminal", <TerminalWorkspace conn={conn} request={req} secondary />)}
           {goto && seen.includes("files") && layer("files", <FileBrowser fsId={conn.id} conn={conn} goto={goto} />)}
           {prompts && seen.includes("prompt") && layer("prompt", prompts)}

@@ -773,6 +773,13 @@ await step("vista affiancata e divisore", async () => {
   const half = await p.evaluate(() => localStorage.getItem("split:pct"));
   if (half !== "50") throw new Error("doppio clic: " + half);
 });
+await step("Home affiancata: la destra resta, Affianca nella barra", async () => {
+  await p.keyboard.press("Control+Shift+H");
+  await p.locator('[title^="Trascina per regolare la divisione"]').waitFor({ timeout: 5000 });
+  await p.locator("[data-pane-box]:not(.hidden)").first().getByRole("button", { name: "Affianca" }).first().waitFor({ timeout: 3000 });
+  await p.getByText("Demo MySQL").first().click();
+  await p.waitForTimeout(500);
+});
 await step("Note strette: elenco sopra la nota, solo Modifica e Anteprima", async () => {
   await p.setViewportSize({ width: 900, height: 880 });
   await p.getByRole("button", { name: "Note" }).first().click();

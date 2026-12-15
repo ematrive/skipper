@@ -60,7 +60,7 @@ import { HomeView } from "./features/home/HomeView";
 import { BraveBar } from "./features/terminal/BravePanel";
 import { HelpdeskPills } from "./features/helpdesk/HelpdeskPills";
 import { LOCAL_ID, LocalWorkspace } from "./features/local/LocalWorkspace";
-import { getSettings, setSetting } from "./lib/settings";
+import { getSettings, setSetting, useSettings } from "./lib/settings";
 import { createBackstack } from "./lib/backstack";
 import { WEB_KEY_EVENT, badgeOf, listedPages, claimWebPage, editWebPage, shortPath, webPageInView, forgetWebPage, reloadWebPages, useWebPages, webApi, webIdOf, webPageHere, webPane, WEB_PREFIX } from "./lib/webpages";
 import { ensurePageTunnel, OPEN_WEB_EVENT, tunnelApi } from "./lib/tunnels";
@@ -68,7 +68,7 @@ import { forgetTerminalTabs } from "./features/terminal/openTerminals";
 import { focusOpen, GO_OPEN_EVENT, openKey, openSnapshot, publishOpen, removeOpen, setPaneInfo, touchOpen, type OpenItem } from "./lib/openitems";
 import { WebPageView } from "./features/web/WebPageView";
 import { ToolPane } from "./features/tools/ToolPane";
-import { isSplitTool, SPLIT_TOOLS, toolOfPane, toolPane, TOOL_PREFIX, type SplitTool } from "./lib/toolPanes";
+import { isSplitTool, SPLIT_TOOLS, splitTools, toolOfPane, toolPane, TOOL_PREFIX, type SplitTool } from "./lib/toolPanes";
 import { WEB_CLOSED } from "./features/web/WebPagesSection";
 import { RightTabs } from "./features/servers/RightTabs";
 import { paneLabel, paneServerId, setTabName, useTabNames } from "./lib/rightTabs";
@@ -213,6 +213,7 @@ export default function App() {
   // «Questo Mac» stays mounted once shown, however it was opened (sidebar, ⌘K, a link): its
   // terminals and editors keep living while another server or tool is in front.
   if (!localSeen && view.mode === "tool" && view.tool === "local") setLocalSeen(true);
+  const { projectsView } = useSettings();
   const [projectsSeen, setProjectsSeen] = useState(false);
   const onProjects = view.mode === "tool" && view.tool === "projects";
   if (!projectsSeen && onProjects) setProjectsSeen(true);
@@ -298,7 +299,8 @@ export default function App() {
   const groups = useMemo(() => [...new Set(servers.map((c) => c.group).filter(Boolean))].sort(), [servers]);
   const currentWs = view.mode === "workspace" ? view.id : null;
   // Left pane of the side-by-side view: a server, «Questo Mac», a web page (`web:<id>`) or a tool (`tool:<name>`).
-  const leftTool = view.mode === "tool" && isSplitTool(view.tool) ? view.tool : null;
+  // «empty» shows the Home too.
+  const leftTool = view.mode === "empty" ? "home" : view.mode === "tool" && isSplitTool(view.tool) ? view.tool : null;
   const leftId = currentWs ?? (view.mode === "tool" && view.tool === "local" ? LOCAL_ID : view.mode === "web" ? webPane(view.id) : leftTool ? toolPane(leftTool) : null);
   // Section shown by each pane (pane = server id, or `<id>~2` for the same server on the right).
   const [sections, setSections] = useState<Record<string, Section>>({});
@@ -334,6 +336,7 @@ export default function App() {
   // `<id>~2`: a second, independent copy of a server (its own workspace), kept as long as it is on
   // the right, whatever the left side shows.
   const dupSplit = !!showSplit && showSplit.endsWith("~2");
+  if (!projectsSeen && showSplit === toolPane("projects")) setProjectsSeen(true);
   const rightPane = showSplit;
   // The side clicked last: the sidebar, ⌘K and the links open there.
   const [activeSide, setActiveSide] = useState<"left" | "right">("left");
@@ -952,7 +955,10 @@ export default function App() {
         return;
       }
       const web = webIdOf(it.pane);
+      const tool = toolOfPane(it.pane);
       if (web) showWeb(web);
+      // A terminal or the files of a project's tab: «Multitasking» where it is, else in front.
+      else if (tool) showTool(tool);
       else if (it.pane === LOCAL_ID) {
         if (stateRef.current.showSplit !== LOCAL_ID) showLocal();
       } else if (it.pane.endsWith("~2")) {
@@ -961,7 +967,7 @@ export default function App() {
       } else select(it.pane, it.section ? { section: it.section } : {});
       focusOpen(it);
     },
-    [select, showLocal, showWeb, setSection, switchTab],
+    [select, showLocal, showWeb, showTool, setSection, switchTab],
   );
   // Asked from a page (the free «Prompt» sending to a tab of Questo Mac).
   useEffect(() => {
@@ -1157,7 +1163,7 @@ export default function App() {
             { id: `${s.id}#home`, label: `${s.name} · Panoramica`, detail, group: "Server", section: "home" as Section },
           ];
         }),
-      ...SPLIT_TOOLS.filter((t) => toolPane(t.id) !== leftId).map((t) => ({ id: toolPane(t.id), label: t.label, group: "Strumenti", tool: t.id, keywords: `${t.words} strumento` })),
+      ...splitTools(projectsView).filter((t) => toolPane(t.id) !== leftId).map((t) => ({ id: toolPane(t.id), label: t.label, group: "Strumenti", tool: t.id, keywords: `${t.words} strumento` })),
       ...(boards ?? []).map((b) => ({ id: boardPane(b.id), label: b.name, detail: "dashboard personale", group: "Dashboard", tool: "dashboard", keywords: "dashboard personale box grafici", open: rightTabs.includes(boardPane(b.id)) })),
     ];
   };
@@ -1183,10 +1189,10 @@ export default function App() {
             sec("home", "Panoramica"),
           ];
         }),
-      ...SPLIT_TOOLS.map((t) => ({ id: toolPane(t.id), label: t.label, group: "Strumenti", tool: t.id, keywords: `${t.words} strumento` })),
+      ...splitTools(projectsView).map((t) => ({ id: toolPane(t.id), label: t.label, group: "Strumenti", tool: t.id, keywords: `${t.words} strumento` })),
       ...(boards ?? []).map((b) => ({ id: boardPane(b.id), label: b.name, detail: "dashboard personale", group: "Dashboard", tool: "dashboard", keywords: "dashboard personale box grafici" })),
     ];
-  }, [connections, servers, webPages, boards]);
+  }, [connections, servers, webPages, boards, projectsView]);
   const openPin = useCallback(
     (id: string, side: boolean) => {
       if (side) return openSplitRef.current(id, true, "add");
@@ -1511,6 +1517,21 @@ export default function App() {
   };
   const toolView = (t: SplitTool, shown: boolean) => {
     switch (t) {
+      case "home":
+        return (
+          <HomeView
+            loaded={loaded}
+            servers={servers}
+            connections={connections}
+            openIds={openIds}
+            onOpen={(id) => (servers.some((s) => s.id === id) ? openServer(id) : select(id, { connect: true }))}
+            onDashboard={() => showTool("dashboard")}
+            onGoOpen={goOpen}
+            onNewServer={() => setView({ mode: "server", server: emptyServer() })}
+          />
+        );
+      case "projects":
+        return <ProjectsView onEditServer={editServer} onEditResource={editResource} onNewResource={newResource} onChanged={() => void reload()} />;
       case "dashboard":
         return <BoardsView connections={connections} onOpen={(id) => (select(id), reload())} />;
       case "multi":
@@ -1605,27 +1626,7 @@ export default function App() {
         onBack={goBack}
       />
       <main className="min-w-0 flex-1 overflow-hidden">
-        {(view.mode === "empty" || (view.mode === "tool" && view.tool === "home")) && (
-          <HomeView
-            loaded={loaded}
-            servers={servers}
-            connections={connections}
-            openIds={openIds}
-            onOpen={(id) => (servers.some((s) => s.id === id) ? openServer(id) : select(id, { connect: true }))}
-            onDashboard={() => setView({ mode: "tool", tool: "dashboard" })}
-            onGoOpen={goOpen}
-            onNewServer={() => setView({ mode: "server", server: emptyServer() })}
-          />
-        )}
         {view.mode === "tool" && view.tool === "settings" && <SettingsView />}
-        {/* «Multitasking»: kept mounted once shown, so the projects open in it (terminals, files, servers) survive a visit elsewhere. */}
-        {(projectsSeen || onProjects) && (
-          <div className={onProjects ? "h-full" : "hidden"}>
-            <ActiveContext.Provider value={onProjects}>
-              <ProjectsView onEditServer={editServer} onEditResource={editResource} onNewResource={newResource} onChanged={() => void reload()} />
-            </ActiveContext.Provider>
-          </div>
-        )}
         <TourHost />
         <ProposalHost />
         <BatchHost />
@@ -1774,7 +1775,10 @@ export default function App() {
             const left = leftId === pane;
             const right = showSplit === pane;
             const shown = left || right;
-            if ((id === "prodlog" || id === "passwords") && !shown) return null;
+            // Home only while shown (its timers); «Multitasking» from its first visit on, so the
+            // projects open in it (terminals, files, servers) survive a visit elsewhere.
+            if ((id === "prodlog" || id === "passwords" || id === "home") && !shown) return null;
+            if (id === "projects" && !shown && !projectsSeen) return null;
             return paneBox(
               pane,
               left,

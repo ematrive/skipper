@@ -4,7 +4,7 @@
 
 Si apre dalla barra laterale (**Prompt**, sotto Note) o da <kbd>⌘K</kbd> (**Prompt**, **Nuovo prompt…**). Come gli altri strumenti si può [fissare](01-introduzione.md#fissati) e **affiancare**, per esempio accanto al terminale.
 
-Qui ci sono i **prompt liberi**, non legati a nessun progetto. I prompt di un progetto di [Multitasking](09376-multitasking.md#prompt) si scrivono nella linguetta del progetto, dove hanno anche i file del repository con `@`, lo stato git e il `CLAUDE.md`. Con Multitasking acceso, sotto i prompt liberi c'è l'elenco **Nei progetti**: il clic li apre nella loro linguetta. Quando la pagina è stretta, per esempio in una metà della vista affiancata, l'elenco diventa un menu sopra il testo.
+Qui ci sono i **prompt liberi**, non legati a nessun progetto. I prompt di un progetto di [Multitasking](09376-multitasking.md#prompt) si scrivono nella linguetta del progetto, dove hanno anche i file del repository con `@`, lo stato git e il `CLAUDE.md`. Con Multitasking acceso, sotto i prompt liberi c'è l'elenco **Nei progetti**: il clic li apre nella loro linguetta. Quando la pagina è stretta, per esempio in una metà della vista affiancata, l'elenco diventa un menu sopra il testo e la colonna con Intervista, controlli e suggerimenti va sotto il testo (il bordo si trascina).
 
 A sinistra ci sono i prompt, dal più recente, e **Nuovo prompt**. Al centro il testo, in Markdown, con il titolo sopra (se lo lasci vuoto vale la prima riga). Ogni modifica si salva da sola, come nelle [Note](0937-note.md). A destra c'è la colonna dei suggerimenti. Elenco e colonna si allargano trascinandone il bordo.
 

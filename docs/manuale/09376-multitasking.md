@@ -4,6 +4,8 @@
 
 È una pagina **personale**, spenta finché non la accendi. Gli altri utenti di Skipper non la vedono e il loro menu non cambia. L'elenco dei progetti resta su questo Mac e non va al team.
 
+Multitasking si può [affiancare](01-introduzione.md#vista-affiancata) come gli altri strumenti: a sinistra, con **Affianca** nella barra sottile in alto (per esempio le Note o il terminale di un server a destra), oppure in una linguetta del lato destro. Terminali, file e server dei progetti restano aperti anche quando cambi lato o pagina. In un lato stretto la colonna del progetto si nasconde: il pulsante a sinistra di **Terminale tmux** la apre sopra il terminale.
+
 ## Impostazioni
 
 In **Impostazioni → Multitasking**:

@@ -4,6 +4,11 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+### Aggiunto
+
+- **Affianca in Home e Multitasking**: anche la Home e Multitasking hanno **Affianca** nella barra in alto, e si possono aprire in una linguetta del lato destro (dall'elenco di Affianca, dal tasto destro nella barra laterale o da ⌘K → «Affianca Home», «Affianca Multitasking»). Tornando alla Home la vista affiancata non sparisce più.
+- **Multitasking e Prompt in un pannello stretto**: la colonna del progetto si apre sopra il terminale da un pulsante, e nei Prompt la colonna con Intervista e suggerimenti va sotto il testo, così l'editor resta usabile.
+
 ## [1.50.1] - 2026-12-14
 
 ### Corretto
