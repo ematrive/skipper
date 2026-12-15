@@ -712,16 +712,19 @@ export function PromptsPane({
   const q = iv?.questions[iv.i];
   // Narrow (one side of «Affianca»): the list becomes a menu above the text, and the column goes under it.
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [narrow, setNarrow] = useState(false);
+  const [width, setWidth] = useState(0);
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setNarrow(el.clientWidth < 760));
+    const ro = new ResizeObserver(() => el.clientWidth && setWidth(el.clientWidth));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // Less than 360 px left to the text: first the list becomes a menu, then the right column goes under it.
+  const narrow = width > 0 && (width < 760 || width - listPane.size - sidePane.size < 360);
+  const stack = width > 0 && width - sidePane.size < 360;
   return (
-    <div className={`flex h-full min-h-0 ${narrow ? "flex-col" : ""}`} ref={rootRef}>
+    <div className={`flex h-full min-h-0 ${stack ? "flex-col" : ""}`} ref={rootRef}>
       {!narrow && (
       <aside className="relative flex shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800" style={{ width: listPane.size }}>
         <div className="flex items-center gap-1 border-b border-zinc-200 p-2 dark:border-zinc-800">
@@ -923,8 +926,8 @@ export function PromptsPane({
       </div>
 
       {draft && (
-        <aside className={`relative shrink-0 border-zinc-200 text-sm dark:border-zinc-800 ${narrow ? "border-t" : "border-l"}`} style={narrow ? { height: sideBelow.size } : { width: sidePane.size }}>
-          {narrow ? sideBelow.handle : sidePane.handle}
+        <aside className={`relative shrink-0 border-zinc-200 text-sm dark:border-zinc-800 ${stack ? "border-t" : "border-l"}`} style={stack ? { height: sideBelow.size } : { width: sidePane.size }}>
+          {stack ? sideBelow.handle : sidePane.handle}
           <div className="h-full overflow-y-auto">
           {/* The Intervista */}
           <section className="border-b border-zinc-200 p-3 dark:border-zinc-800">

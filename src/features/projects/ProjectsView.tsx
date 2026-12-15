@@ -801,15 +801,17 @@ function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, ser
   const pane = usePaneSize("projectSide", { def: 320, min: 220, max: 640 });
   // Narrow (one side of «Affianca»): the project's column only on demand, over the rest.
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [narrow, setNarrow] = useState(false);
+  const [width, setWidth] = useState(0);
   const [sideOpen, setSideOpen] = useState(false);
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => el.clientWidth && setNarrow(el.clientWidth < 900));
+    const ro = new ResizeObserver(() => el.clientWidth && setWidth(el.clientWidth));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // Less than 480 px left to the terminal next to the column.
+  const narrow = width > 0 && width - pane.size < 480;
   // A server removed from the project (or deleted): back to the terminal.
   const shown = sub === "terminal" || sub === "files" || (sub === "prompt" && prompts) || servers.some((s) => s.id === sub) ? sub : "terminal";
   const [seen, setSeen] = useState<string[]>([]);
@@ -882,8 +884,9 @@ function ProjectPane({ conn, visible, req, path, filesReq, side, sub, onSub, ser
         </div>
         <div className="relative min-h-0 flex-1">
           {side && narrow && sideOpen && (
-            <aside className="absolute inset-y-0 left-0 z-20 border-r border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-950" style={{ width: "min(320px, 85%)" }}>
+            <aside className="absolute inset-y-0 left-0 z-20 border-r border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-950" style={{ width: pane.size, maxWidth: "85%" }} onKeyDown={(e) => e.key === "Escape" && setSideOpen(false)}>
               <div className="h-full overflow-y-auto p-3">{side}</div>
+              {pane.handle}
             </aside>
           )}
           {layer("terminal", <TerminalWorkspace conn={conn} request={req} secondary />)}
