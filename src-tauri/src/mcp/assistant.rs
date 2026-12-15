@@ -473,7 +473,7 @@ async fn permission_prompt<H: Host>(host: &H, a: &AssistantSession, args: &Value
     };
     match propose::wait(host, &proposal).await {
         Err(t) => deny(t.replace("la modifica NON è stata applicata", "lo strumento NON è stato usato")),
-        Ok(d) if !d.approve => deny(format!("L'utente NON ha consentito {tool}.{}", d.reason.map(|r| format!(" Motivo: {r}")).unwrap_or_default())),
+        Ok(d) if !d.approve => deny(propose::not_approved(&d, &format!("L'utente NON ha consentito {tool}."), &format!("lo strumento {tool} NON è stato usato")).text),
         Ok(d) => {
             if d.always {
                 super::servers::set_perm(&host.state().store, &server.id, tool, "allow").await?;
@@ -507,7 +507,7 @@ async fn request_access<H: Host>(host: &H, a: &AssistantSession, server: &Server
     };
     match propose::wait(host, &proposal).await {
         Err(t) => Ok(text(t.replace("la modifica NON è stata applicata", "accesso NON concesso"))),
-        Ok(d) if !d.approve => Ok(text(format!("L'utente NON ha concesso l'accesso a «{}».{}", server.name, d.reason.map(|r| format!(" Motivo: {r}")).unwrap_or_default()))),
+        Ok(d) if !d.approve => Ok(text(propose::not_approved(&d, &format!("L'utente NON ha concesso l'accesso a «{}».", server.name), &format!("l'accesso a «{}» NON è concesso", server.name)).text)),
         Ok(_) => {
             a.granted.lock().unwrap().insert(server.id.clone());
             host.emit(&AgentEvent::Assistant { chat: a.id.clone(), action: json!({ "kind": "access", "servers": a.granted() }) });

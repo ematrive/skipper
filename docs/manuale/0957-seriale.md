@@ -87,6 +87,6 @@ I **comandi rapidi** sono i tasti accanto alla barra, come `AT+RST`, `show inter
 Con l'[accesso da Claude Code](103-agenti.md#accesso-da-claude-code), Claude Code può aiutarti con un dispositivo collegato:
 
 - con **Vede cosa hai aperto**, elenca le porte aperte in Skipper e legge gli ultimi byte arrivati e inviati. Nel testo password e dati personali sono mascherati; se li chiede in esadecimale riceve i byte così come sono. I tasti battuti nel terminale non li vede.
-- con **Propone modifiche**, propone cosa inviare. In Skipper compare **Claude Code vuole inviare sulla porta seriale**, con il testo, i byte esatti in esadecimale e il motivo. Parte solo con **Invia**, e quello che il dispositivo risponde torna a Claude Code.
+- con **Propone modifiche**, propone cosa inviare. In Skipper compare **Claude Code vuole inviare sulla porta seriale**, con il testo, i byte esatti in esadecimale e il motivo. Parte solo con **Invia**, e quello che il dispositivo risponde torna a Claude Code. Con **Rispondi…** gli scrivi una domanda o una precisazione («prima manda il reset»): non parte niente, Claude Code ti risponde e, se serve, ripropone.
 
 Claude Code non apre e non chiude porte: usa solo quelle che hai aperto tu. Gli strumenti della seriale sono per il Claude Code dei tuoi progetti, non per la chat dell'Assistente; le sessioni di Claude Code già aperte li vedono dopo un riavvio.

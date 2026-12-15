@@ -1856,6 +1856,20 @@ await step("Comando proposto da un agente: «Rispondi…» manda un messaggio se
   const d = await p.evaluate(() => window.__decided);
   if (d?.id !== "ps1" || d.decision.approve !== false || d.decision.message !== "perché anche vendor?" || d.decision.reason !== null) throw new Error("decisione: " + JSON.stringify(d));
 });
+await step("Accesso chiesto dalla chat: «Rispondi…» in una finestra, senza rifiutare", async () => {
+  await p.addInitScript(() => {
+    if (sessionStorage.getItem("test:acc2")) return;
+    sessionStorage.setItem("test:acc2", "1");
+    window.__pending = [{ id: "acc2", session: "chat:1", serverId: "f1", serverName: "demo produzione", production: true, agent: "Assistente (chat)", resource: "demo produzione", resourceId: "f1", dbKind: null, kind: "access", reason: "Per leggere i log del worker.", schema: null, db: null, created: new Date().toISOString(), items: [] }];
+  });
+  await p.reload();
+  await p.getByRole("button", { name: "Rispondi…" }).click({ timeout: 8000 });
+  await p.locator("[data-dialog] textarea").fill("perché proprio la produzione?");
+  await p.locator("[data-dialog]").getByRole("button", { name: "Invia" }).click();
+  await p.getByRole("button", { name: "Rispondi…" }).waitFor({ state: "detached", timeout: 3000 });
+  const d = await p.evaluate(() => window.__decided);
+  if (d?.id !== "acc2" || d.decision.approve !== false || d.decision.message !== "perché proprio la produzione?") throw new Error("decisione: " + JSON.stringify(d));
+});
 await step("nessun errore nella pagina", async () => { if (errors.length) throw new Error(errors.slice(0, 5).join(" | ")); });
 await browser.close();
 await server.close();

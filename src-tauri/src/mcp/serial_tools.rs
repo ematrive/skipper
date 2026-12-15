@@ -168,8 +168,8 @@ pub async fn call<H: Host>(host: &H, name: &str, args: &Value) -> Result<String>
             };
             let d = propose::wait_for(host, &proposal, propose::WAIT).await.map_err(|e| anyhow!(e.replace("la modifica", "l'invio")))?;
             if !d.approve {
-                let why = d.reason.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
-                return Ok(format!("L'utente ha rifiutato l'invio{}. Non è stato inviato niente.", why.map(|r| format!(": {r}")).unwrap_or_default()));
+                let n = propose::not_approved(&d, "", "non è stato inviato niente");
+                return Ok(if n.reply { n.text } else { format!("L'utente ha rifiutato l'invio{}. Non è stato inviato niente.", n.why.map(|r| format!(": {r}")).unwrap_or_default()) });
             }
             let from = chrono::Utc::now().timestamp_millis();
             let serial = &state.serial;

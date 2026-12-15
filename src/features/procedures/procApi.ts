@@ -250,7 +250,8 @@ export const procApi = {
   agentLaunch: (serverId: string, source: Source, id: string, request: string, files: string[]) =>
     invoke<{ id: string; command: string; remotePort: number; firstMessage: string | null }>("procedure_agent_launch", { serverId, source, id, request, files }),
   batches: () => invoke<Batch[]>("procedure_batches"),
-  decide: (id: string, approve: boolean, note = "") => invoke<boolean>("procedure_batch_decide", { id, decision: { approve, note } }),
+  /** `message`: «Rispondi…», a question or a remark (with approve false: not a refusal). */
+  decide: (id: string, approve: boolean, note = "", message = "") => invoke<boolean>("procedure_batch_decide", { id, decision: { approve, note, message } }),
   dryRun: (serverId: string, source: Source, id: string, values: Record<string, unknown>, app?: string | null) =>
     invoke<{ steps: { title: string; ok: boolean; why: string | null }[]; notRun: string[] }>("procedure_dry_run", { serverId, source, id, values, app: app ?? null }),
   batchMessages: () => invoke<BatchMessage[]>("procedure_batch_messages"),

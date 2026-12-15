@@ -15,6 +15,7 @@ import { monitorApi } from "../../lib/monitor";
 import { notify } from "../../lib/notify";
 import { lazyView } from "../../lib/lazy";
 import { invoke } from "@tauri-apps/api/core";
+import { formDialog } from "../../lib/dialog";
 
 // CodeMirror and the merge view load when a file proposal is shown, not with the app.
 const FileDiff = lazyView(() => import("./FileDiff").then((m) => m.FileDiff));
@@ -60,6 +61,40 @@ export function ProposalHost() {
 }
 
 /** A chat asks to use a tool of an MCP server set to «chiedi» (Servizi MCP → Strumenti → permessi). */
+/**
+ * «Rispondi…»: a question or a remark for the agent, neither approving nor rejecting. The agent is
+ * waiting inside its request, so the request closes; it reads that it is not a refusal, answers
+ * and proposes again if needed. Null when cancelled or empty.
+ */
+export async function askReply(name: string): Promise<string | null> {
+  const v = await formDialog({
+    title: `Rispondi ${aName(name)}`,
+    body: `Una domanda o una precisazione, senza approvare né rifiutare. La richiesta si chiude e non parte niente: ${lowName(name)} legge che non è un rifiuto, ti risponde e, se serve, ripropone.`,
+    fields: [{ name: "message", label: "Messaggio", multiline: true, placeholder: "Per esempio: perché ti serve? Usa invece…" }],
+    confirmLabel: "Invia",
+  });
+  return v?.message.trim() || null;
+}
+
+/** The «Rispondi…» button of a dialog: sends the message as the decision. */
+function ReplyButton({ p, busy, onDone, onError }: { p: AgentProposal; busy: boolean; onDone: () => void; onError: (m: string) => void }) {
+  const send = async () => {
+    const message = await askReply(NAMES[p.agent] ?? p.agent);
+    if (!message) return;
+    try {
+      await agentApi.decide(p.id, { approve: false, sql: null, reason: null, files: null, command: null, autoMinutes: null, message });
+      onDone();
+    } catch (e) {
+      onError(toAppError(e).message);
+    }
+  };
+  return (
+    <button type="button" className="btn" disabled={busy} onClick={() => void send()} title="Una domanda o una precisazione, senza approvare né rifiutare: risponde e, se serve, ripropone">
+      <MessageSquare className="size-4" /> Rispondi…
+    </button>
+  );
+}
+
 function McpToolDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,6 +146,7 @@ function McpToolDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }) 
           <button className="btn" disabled={busy} onClick={() => void decide(false)}>
             <X className="size-4" /> Rifiuta
           </button>
+          <ReplyButton p={p} busy={busy} onDone={onDone} onError={setError} />
           <button className="btn btn-primary" disabled={busy} onClick={() => void decide(true)}>
             <Check className="size-4" /> Consenti
           </button>
@@ -297,6 +333,7 @@ function SetupDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }) {
             <button type="button" className="btn" disabled={busy} onClick={() => void decide(false)}>
               <X className="size-4" /> Rifiuta
             </button>
+            <ReplyButton p={p} busy={busy} onDone={onDone} onError={setError} />
             <button type="submit" className="btn btn-primary" disabled={busy}>
               <Check className="size-4" /> Aggiungi
             </button>
@@ -356,10 +393,10 @@ function ProdGuardDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [why, setWhy] = useState("");
-  const decide = async (approve: boolean, reply = false) => {
+  const decide = async (approve: boolean) => {
     setBusy(true);
     try {
-      await agentApi.decide(p.id, { approve, sql: null, reason: approve || reply ? null : why.trim() || null, files: null, command: null, autoMinutes: null, message: reply ? why.trim() : null });
+      await agentApi.decide(p.id, { approve, sql: null, reason: approve ? null : why.trim() || null, files: null, command: null, autoMinutes: null });
       onDone();
     } catch (e) {
       setError(toAppError(e).message);
@@ -379,7 +416,7 @@ function ProdGuardDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }
         <div className="space-y-3 px-5 py-4 text-sm">
           <pre className="max-h-64 overflow-auto rounded border border-zinc-200 bg-zinc-50 p-2 font-mono text-xs whitespace-pre-wrap select-text dark:border-zinc-700 dark:bg-zinc-950">{p.items[0]?.text}</pre>
           {p.schema && <p className="text-xs text-zinc-500">Dalla sessione di Claude Code in {p.schema}</p>}
-          <input className="field text-xs" placeholder="Perché no, o una domanda per Claude Code (la legge lui)" value={why} onChange={(e) => setWhy(e.target.value)} />
+          <input className="field text-xs" placeholder="Perché no (facoltativo, lo legge Claude Code)" value={why} onChange={(e) => setWhy(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !busy && void decide(false)} />
           <p className="text-xs text-zinc-500">Il comando parte dal Mac solo se lo consenti; in ogni caso finisce nel registro produzione. Se non rispondi, dopo 9 minuti Claude Code lo chiede nel suo terminale.</p>
           {error && <p className="text-xs text-red-600">{error}</p>}
         </div>
@@ -387,9 +424,7 @@ function ProdGuardDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }
           <button className="btn" disabled={busy} onClick={() => void decide(false)}>
             <X className="size-4" /> Rifiuta
           </button>
-          <button className="btn" disabled={busy || !why.trim()} onClick={() => void decide(false, true)} title="Manda il testo a Claude Code senza consentire né rifiutare: il comando non parte, Claude Code risponde e, se serve, lo ripropone">
-            <MessageSquare className="size-4" /> Rispondi
-          </button>
+          <ReplyButton p={p} busy={busy} onDone={onDone} onError={setError} />
           <button className="btn btn-danger" disabled={busy} onClick={() => void decide(true)}>
             <Check className="size-4" /> Consenti
           </button>
@@ -445,6 +480,7 @@ function SerialSendDialog({ p, onDone }: { p: AgentProposal; onDone: () => void 
           <button className="btn" disabled={busy} onClick={() => void decide(false)}>
             <X className="size-4" /> Rifiuta
           </button>
+          <ReplyButton p={p} busy={busy} onDone={onDone} onError={setError} />
           <button className="btn btn-primary" disabled={busy} onClick={() => void decide(true)}>
             <Check className="size-4" /> Invia
           </button>
@@ -488,6 +524,7 @@ function AccessDialog({ p, onDone }: { p: AgentProposal; onDone: () => void }) {
           <button className="btn" disabled={busy} onClick={() => void decide(false)}>
             <X className="size-4" /> No
           </button>
+          <ReplyButton p={p} busy={busy} onDone={onDone} onError={setError} />
           <button className={`btn ${p.production ? "btn-danger" : "btn-primary"}`} disabled={busy} onClick={() => void decide(true)}>
             <Check className="size-4" /> Consenti per questa chat
           </button>

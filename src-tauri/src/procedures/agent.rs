@@ -107,6 +107,18 @@ pub struct Decision {
     pub approve: bool,
     #[serde(default)]
     pub note: String,
+    /// «Rispondi…»: a question or a remark, neither approving nor rejecting.
+    #[serde(default)]
+    pub message: String,
+}
+
+/// What the agent reads when the batch is not approved: a refusal with its note, or a message.
+fn not_approved(d: &Decision) -> Value {
+    let m = d.message.trim();
+    if m.is_empty() {
+        return json!({ "submitted": true, "approved": false, "note": d.note });
+    }
+    json!({ "submitted": true, "approved": false, "message": m, "hint": "Not a refusal: the user asks or clarifies before deciding. Nothing ran. Answer them, then submit the batch again (changed if needed) if it still makes sense." })
 }
 
 /// What the UI hears about batches (Tauri event `procedure-batch`).
@@ -283,7 +295,7 @@ pub fn definitions() -> Vec<Value> {
         json!({
             "name": "procedure_submit",
             "title": "Esegui (con approvazione)",
-            "description": "Submits the runs to the user: every item is checked again, then the whole batch waits for ONE approval in Skipper and runs in order. Returns each item's outcome (or the user's refusal with a note). Items run in the given order: put what others depend on first (machines before the users who use them).",
+            "description": "Submits the runs to the user: every item is checked again, then the whole batch waits for ONE approval in Skipper and runs in order. Returns each item's outcome (or the user's refusal with a note, or a message to answer before submitting again). Items run in the given order: put what others depend on first (machines before the users who use them).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -601,7 +613,7 @@ async fn submit<H: Host>(host: &H, s: &ProcSession, args: &Value) -> Result<Stri
         Err(_) => bail!("lotto annullato (sessione chiusa)"),
     };
     if !d.approve {
-        return Ok(json!({ "submitted": true, "approved": false, "note": d.note }).to_string());
+        return Ok(not_approved(&d).to_string());
     }
     // The batch runs as a job of its own: «Ferma» in Skipper stops it.
     let cancel = state.jobs.start(&batch.id);
@@ -704,6 +716,16 @@ pub async fn rpc<H: Host>(host: &H, s: &Arc<ProcSession>, m: Value) -> Option<Va
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_not_approved() {
+        let r = not_approved(&Decision { approve: false, note: "no".into(), message: "  ".into() });
+        assert_eq!(r["note"], "no");
+        assert!(r.get("message").is_none());
+        let r = not_approved(&Decision { approve: false, note: String::new(), message: " la 3 prima? ".into() });
+        assert_eq!(r["message"], "la 3 prima?");
+        assert!(r["hint"].as_str().unwrap().starts_with("Not a refusal"));
+    }
 
     #[test]
     fn values_from_the_agent() {

@@ -232,9 +232,9 @@ async fn tunnel<H: Host>(host: &H, args: &Value) -> Result<Output> {
         Ok(d) => d,
     };
     if !decision.approve {
-        let why = decision.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-        propose::log(host, &p, "nuovi tunnel rifiutati", &what, why).await;
-        return Ok(Output { text: format!("L'utente ha RIFIUTATO i tunnel: NON sono stati aggiunti.{}", why.map(|r| format!(" Motivo: {r}")).unwrap_or_default()), rows: None });
+        let n = propose::not_approved(&decision, "L'utente ha RIFIUTATO i tunnel: NON sono stati aggiunti.", "i tunnel NON sono stati aggiunti");
+        propose::log(host, &p, &propose::not_approved_action(&n, "nuovi tunnel rifiutati", "nuovi tunnel"), &what, n.why.as_deref()).await;
+        return Ok(Output { text: n.text, rows: None });
     }
     // The server may have changed while the user decided: add to its tunnels as they are now.
     let saved = async {
@@ -325,9 +325,9 @@ async fn resource<H: Host>(host: &H, args: &Value) -> Result<Output> {
         Ok(d) => d,
     };
     if !decision.approve {
-        let why = decision.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-        propose::log(host, &p, "nuova risorsa rifiutata", &text, why).await;
-        return Ok(Output { text: format!("L'utente ha RIFIUTATO la risorsa: NON è stata aggiunta.{}", why.map(|r| format!(" Motivo: {r}")).unwrap_or_default()), rows: None });
+        let n = propose::not_approved(&decision, "L'utente ha RIFIUTATO la risorsa: NON è stata aggiunta.", "la risorsa NON è stata aggiunta");
+        propose::log(host, &p, &propose::not_approved_action(&n, "nuova risorsa rifiutata", "nuova risorsa"), &text, n.why.as_deref()).await;
+        return Ok(Output { text: n.text, rows: None });
     }
     let has_password = decision.secret.as_deref().is_some_and(|s| !s.is_empty());
     let secrets = SecretsInput { db_password: decision.secret.filter(|s| !s.is_empty()), ssh_secret: None, copy_from: None };

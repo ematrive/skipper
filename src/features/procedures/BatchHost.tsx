@@ -5,13 +5,14 @@
  */
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Bot, Check, ClipboardCopy, Mail, Square, X } from "lucide-react";
+import { Bot, Check, ClipboardCopy, Mail, MessageSquare, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { errMsg } from "../../lib/api";
 import { usePaneSize } from "../../lib/colwidths";
 import { confirmDialog, formDialog } from "../../lib/dialog";
 import { confirmProd } from "../../lib/prodConfirm";
 import { monitorApi } from "../../lib/monitor";
+import { askReply } from "../terminal/ProposalDialog";
 import { BATCH_EVENT, procApi, type Batch, type BatchEvent, type RenderedMessage, type RunEvent } from "./procApi";
 import { RUN_LABEL, STATUS_ICON } from "./ProcedureRun";
 import { askSudoPassword } from "../sinlog/services";
@@ -118,6 +119,19 @@ export function BatchHost() {
     }
   };
 
+  /** «Rispondi…»: a message for Claude Code, neither approving nor rejecting the batch. */
+  const reply = async (b: Batch) => {
+    setError(null);
+    const message = await askReply("Claude Code");
+    if (!message) return;
+    try {
+      await procApi.decide(b.id, false, "", message);
+      setQueue((q) => q.filter((x) => x.id !== b.id));
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  };
+
   const mail = (m: RenderedMessage) => void openUrl(`mailto:${encodeURIComponent(m.to)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`).catch((e) => setError(errMsg(e)));
 
   const closePanel = async () => {
@@ -189,6 +203,9 @@ export function BatchHost() {
             <footer className="flex justify-end gap-2 border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
               <button className="btn" onClick={() => void decide(b, false)}>
                 <X className="size-4" /> Rifiuta…
+              </button>
+              <button className="btn" onClick={() => void reply(b)} title="Una domanda o una precisazione, senza approvare né rifiutare: Claude Code risponde e, se serve, ripropone il lotto">
+                <MessageSquare className="size-4" /> Rispondi…
               </button>
               <button className={`btn ${b.production ? "btn-danger" : "btn-primary"}`} disabled={!!running} title={running ? "Aspetta la fine del lotto in corso" : undefined} onClick={() => void decide(b, true)}>
                 <Check className="size-4" /> Approva ed esegui

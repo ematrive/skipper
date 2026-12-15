@@ -360,7 +360,7 @@ Con il plugin installato e **Controllo dei comandi di produzione** attivo (acces
 
 - **Consenti**: il comando parte, senza un'altra domanda nel terminale di Claude Code;
 - **Rifiuta**, se vuoi con il motivo: il comando non parte e Claude Code legge il perché;
-- **Rispondi**, dopo aver scritto una domanda o una precisazione nello stesso campo: il comando non parte, ma per Claude Code non è un rifiuto. Legge il messaggio, ti risponde nel suo terminale e, se ha ancora senso, rilancia il comando, magari corretto;
+- **Rispondi…**: una domanda o una precisazione in una piccola finestra. Il comando non parte, ma per Claude Code non è un rifiuto. Legge il messaggio, ti risponde nel suo terminale e, se ha ancora senso, rilancia il comando, magari corretto;
 - senza risposta per 9 minuti, Claude Code lo chiede nel suo terminale come al solito.
 
 Il server si riconosce dall'host SSH, dal peer NetBird o dal nome del server in Skipper, anche dietro un alias di `~/.ssh/config` (Skipper lo legge con `ssh -G`, senza collegarsi). Il comando viene riconosciuto anche dentro `&&`, `|`, `$(…)`, `if`/`for` e `bash -c '…'`, e dietro `sudo`, `timeout`, `sshpass` o `xargs`. Consentito, rifiutato o senza risposta, il comando va nel [registro produzione](12-sicurezza.md#registro-produzione) come «Claude Code (Mac)». I comandi verso server non di produzione non chiedono niente a Skipper.
