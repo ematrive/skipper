@@ -4,10 +4,11 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.51.0] - 2026-12-15
+
 ### Aggiunto
 
 - **Rispondi a un agente senza decidere**: quando Claude Code o un altro agente chiede di eseguire un comando o di applicare una modifica, oltre a Esegui e Rifiuta c'è **Rispondi…**, per una domanda o una precisazione. Non parte niente, ma l'agente sa che non è un rifiuto: ti risponde e, se serve, ripropone. C'è anche nei comandi di Claude Code verso la produzione, nei nuovi tunnel e nelle nuove risorse, negli invii sulla porta seriale, nei lotti di procedure e, nella chat dell'Assistente, quando chiede un server o uno strumento MCP.
-
 - **Affianca in Home e Multitasking**: anche la Home e Multitasking hanno **Affianca** nella barra in alto, e si possono aprire in una linguetta del lato destro (dall'elenco di Affianca, dal tasto destro nella barra laterale o da ⌘K → «Affianca Home», «Affianca Multitasking»). Tornando alla Home la vista affiancata non sparisce più.
 - **Multitasking e Prompt in un pannello stretto**: la colonna del progetto si apre sopra il terminale da un pulsante, e nei Prompt la colonna con Intervista e suggerimenti va sotto il testo, così l'editor resta usabile.
 
