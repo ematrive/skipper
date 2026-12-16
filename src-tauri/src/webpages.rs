@@ -718,8 +718,6 @@ fn auth_popup(u: &Url) -> bool {
 /// Opens a sign-in popup of page `id` (WebKit loads its address), sharing its webview configuration (macOS: same
 /// cookies, `window.opener` works).
 fn open_auth_popup(app: &AppHandle, id: &str, features: tauri::webview::NewWindowFeatures) -> tauri::Result<tauri::WebviewWindow> {
-    #[cfg(target_os = "macos")]
-    popup_close::install(app);
     let n = POPUPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let label = format!("{POPUP_PREFIX}{id}-{n}");
     let name = NAMES.lock().unwrap().get(id).cloned().unwrap_or_default();
@@ -786,6 +784,7 @@ fn open_auth_popup(app: &AppHandle, id: &str, features: tauri::webview::NewWindo
 #[cfg(target_os = "macos")]
 mod popup_close {
     use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
@@ -811,20 +810,39 @@ mod popup_close {
         }
     }
 
-    pub fn install(app: &AppHandle) {
-        if APP.set(app.clone()).is_err() {
+    static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+    /// Once, from the first popup: wry's delegate class is taken from the popup's own delegate,
+    /// because objc2 names it with module and version (`wry::…::WryWebViewUIDelegate0.57.3`).
+    pub fn install(app: &AppHandle, popup: &tauri::WebviewWindow) {
+        let _ = APP.set(app.clone());
+        if INSTALLED.load(Ordering::Relaxed) {
             return;
         }
-        let Some(class) = AnyClass::get(c"WryWebViewUIDelegate") else {
-            log::warn!("classe del delegato di wry non trovata: i popup di accesso non si chiuderanno da soli");
-            return;
-        };
-        let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) = did_close;
-        // SAFETY: the signature matches `v@:@` (void, self, _cmd, WKWebView*).
-        let imp: Imp = unsafe { std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject), Imp>(f) };
-        let added = unsafe { objc2::ffi::class_addMethod((class as *const AnyClass).cast_mut(), sel!(webViewDidClose:), imp, c"v@:@".as_ptr()) };
-        if !added.as_bool() {
-            log::warn!("webViewDidClose: non aggiunto al delegato di wry (c'è già?)");
+        let r = popup.with_webview(|pw| {
+            if INSTALLED.swap(true, Ordering::Relaxed) {
+                return;
+            }
+            let wk = pw.inner().cast::<AnyObject>();
+            let delegate: *mut AnyObject = unsafe { msg_send![wk, UIDelegate] };
+            let Some(delegate) = (unsafe { delegate.as_ref() }) else {
+                INSTALLED.store(false, Ordering::Relaxed);
+                log::warn!("popup di accesso senza delegato: non si chiuderà da solo");
+                return;
+            };
+            let class: &AnyClass = delegate.class();
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) = did_close;
+            // SAFETY: the signature matches `v@:@` (void, self, _cmd, WKWebView*).
+            let imp: Imp = unsafe { std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject), Imp>(f) };
+            let added = unsafe { objc2::ffi::class_addMethod((class as *const AnyClass).cast_mut(), sel!(webViewDidClose:), imp, c"v@:@".as_ptr()) };
+            if added.as_bool() {
+                log::debug!("webViewDidClose: aggiunto a {}", class.name().to_string_lossy());
+            } else {
+                log::warn!("webViewDidClose: non aggiunto a {} (c'è già?)", class.name().to_string_lossy());
+            }
+        });
+        if let Err(e) = r {
+            log::warn!("popup di accesso: delegato non raggiungibile ({e})");
         }
     }
 }
@@ -920,6 +938,8 @@ fn create(app: &AppHandle, window: &tauri::Window, id: &str, url: &str, pos: Log
                 match open_auth_popup(&key_app, &key_id, features) {
                     Ok(window) => {
                         log::debug!("pagina {key_id}: accesso aperto in un popup: {}", crate::diaglog::url(&u));
+                        #[cfg(target_os = "macos")]
+                        popup_close::install(&key_app, &window);
                         // Closed: the key of the page no longer offers the sign-in's passwords.
                         let (app, id) = (key_app.clone(), key_id.clone());
                         window.on_window_event(move |e| {
