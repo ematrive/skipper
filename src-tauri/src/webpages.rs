@@ -22,6 +22,22 @@ use crate::manager::AppState;
 
 const KEY_URL: &str = "https://connector.invalid/key/";
 const CRED_URL: &str = "https://connector.invalid/cred?";
+/// Where a sign-in popup goes when its page calls `window.close()` (see POPUP_SCRIPT).
+const CLOSE_URL: &str = "https://connector.invalid/close";
+/// Label prefix of the sign-in popups of page `id`: `webauth-<id>-<n>`.
+const POPUP_PREFIX: &str = "webauth-";
+static POPUPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// In a sign-in popup, `window.close()` (Google's `/gsi/transform` once the login is sent back to
+/// the page) becomes a navigation that Skipper turns into closing the window: wry does not
+/// handle WebKit's `webViewDidClose`, so the popup would stay open and blank. On macOS the popup
+/// shares the page's user scripts, so the page gets it too: there `window.close()` did nothing
+/// and still does (the address is refused by `may_navigate`).
+const POPUP_SCRIPT: &str = r#"(() => {
+  if (window.top !== window || window.__skipperClose) return;
+  window.__skipperClose = true;
+  window.close = () => { location.href = "https://connector.invalid/close"; };
+})();"#;
 
 /// Site of the saved address of each open page: a login it sends may be for that site too.
 static STARTS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
@@ -678,9 +694,65 @@ pub(crate) fn site(u: &Url) -> String {
 /// Other links of the same site (Gmail's `google.com/url?q=…`, a Google document) still go to
 /// the browser, so the page doesn't leave the site it shows.
 fn sign_in_here(cur: &Url, to: &Url) -> bool {
-    let host = to.host_str().unwrap_or("");
-    let login_host = ["accounts.", "login.", "signin.", "auth.", "sso.", "id."].iter().any(|p| host.starts_with(p));
-    to.scheme() == "https" && login_host && site(cur) == site(to)
+    to.scheme() == "https" && login_host(to) && site(cur) == site(to)
+}
+
+/// The host of an address is a sign-in service (`accounts.google.com`, `login.microsoftonline.com`…).
+fn login_host(u: &Url) -> bool {
+    let host = u.host_str().unwrap_or("");
+    ["accounts.", "login.", "signin.", "auth.", "sso.", "id.", "appleid."].iter().any(|p| host.starts_with(p))
+}
+
+/// A new window that is a sign-in with another service («Continua con Google», Microsoft,
+/// Apple, GitHub): it opens as a popup of Skipper, with the page's cookies and `window.opener`,
+/// because it sends the login back to the page that opened it. In the browser it stayed blank
+/// (`accounts.google.com/gsi/transform`) and the page never got it.
+fn auth_popup(u: &Url) -> bool {
+    let path = u.path().to_ascii_lowercase();
+    u.scheme() == "https" && (login_host(u) || ["oauth", "authorize", "/gsi/", "saml"].iter().any(|p| path.contains(p)))
+}
+
+/// Opens sign-in `u` as a popup of page `id`, sharing its webview configuration (macOS: same
+/// cookies, `window.opener` works).
+fn open_auth_popup(app: &AppHandle, id: &str, u: &Url, features: tauri::webview::NewWindowFeatures) -> tauri::Result<tauri::WebviewWindow> {
+    let n = POPUPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let label = format!("{POPUP_PREFIX}{id}-{n}");
+    let name = NAMES.lock().unwrap().get(id).cloned().unwrap_or_default();
+    let (close_app, close_label) = (app.clone(), label.clone());
+    tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(u.clone()))
+        .title(if name.is_empty() { "Accesso".to_string() } else { format!("Accesso – {name}") })
+        .inner_size(500.0, 650.0)
+        .center()
+        .window_features(features)
+        .user_agent(&USER_AGENT)
+        .initialization_script(POPUP_SCRIPT)
+        .on_navigation(move |u| {
+            if u.as_str().starts_with(CLOSE_URL) {
+                let (app, label) = (close_app.clone(), close_label.clone());
+                // Off the handler: closing the webview from inside its own navigation callback.
+                tauri::async_runtime::spawn(async move {
+                    if let Some(w) = app.get_webview_window(&label) {
+                        log::debug!("popup di accesso {label}: chiuso dalla pagina");
+                        let _ = w.close();
+                    }
+                });
+                return false;
+            }
+            may_navigate(u)
+        })
+        // Keys and notifications of the page's script, links: nothing opens from the popup.
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .build()
+}
+
+/// Closes the sign-in popups of page `id` (the page is closed or deleted).
+fn close_auth_popups(app: &AppHandle, id: &str) {
+    let prefix = format!("{POPUP_PREFIX}{id}-");
+    for (label, w) in app.webview_windows() {
+        if label.starts_with(&prefix) {
+            let _ = w.close();
+        }
+    }
 }
 
 /// Cookies and storage of a page: one store per site, so the pages of the same site share the
@@ -727,7 +799,7 @@ fn create(app: &AppHandle, window: &tauri::Window, id: &str, url: &str, pos: Log
             ok
         })
         // New windows: a Skipper shortcut, else the link opens in the browser.
-        .on_new_window(move |u, _| {
+        .on_new_window(move |u, features| {
             if u.as_str().starts_with(CRED_URL) {
                 // Never logged: the address holds the password.
                 if let Some((o, user, pw)) = cred_params(&u) {
@@ -746,6 +818,19 @@ fn create(app: &AppHandle, window: &tauri::Window, id: &str, url: &str, pos: Log
                 let _ = key_app.emit("web:key", KeyEvent { id: key_id.clone(), key: key.to_string() });
             } else if !matches!(u.scheme(), "http" | "https" | "mailto") {
                 log::debug!("pagina {key_id}: nuova finestra rifiutata: {}", crate::diaglog::url(&u));
+            } else if auth_popup(&u) {
+                // Built here, on the main thread, as Tauri asks for `Create`.
+                match open_auth_popup(&key_app, &key_id, &u, features) {
+                    Ok(window) => {
+                        log::debug!("pagina {key_id}: accesso aperto in un popup: {}", crate::diaglog::url(&u));
+                        return NewWindowResponse::Create { window };
+                    }
+                    Err(e) => {
+                        log::warn!("pagina {key_id}: popup di accesso non aperto ({e}), lo apro nel browser");
+                        use tauri_plugin_opener::OpenerExt;
+                        let _ = key_app.opener().open_url(u.as_str(), None::<&str>);
+                    }
+                }
             } else {
                 // Off this handler (it runs on the main thread, where reading the page's address
                 // would re-enter the event loop): the site's sign-in stays in the page, the rest
@@ -829,6 +914,7 @@ pub async fn web_close(app: AppHandle, id: String) -> CmdResult<()> {
     crate::passwords::forget_page(&id);
     #[cfg(target_os = "macos")]
     clicks::untrack(&app, &id);
+    close_auth_popups(&app, &id);
     if let Some(w) = webview(&app, &id) {
         log::info!("pagina {id} chiusa");
         w.close().map_err(anyhow::Error::from)?;
@@ -1010,6 +1096,7 @@ pub async fn web_page_delete(app: AppHandle, state: State<'_, AppState>, id: Str
     crate::passwords::forget_page(&id);
     #[cfg(target_os = "macos")]
     clicks::untrack(&app, &id);
+    close_auth_popups(&app, &id);
     if let Some(w) = webview(&app, &id) {
         let _ = w.close();
     }
@@ -1044,6 +1131,15 @@ mod tests {
         assert!(!here("https://mail.google.com/mail/u/0/", "https://www.google.com/url?q=https://example.com"));
         assert!(!here("https://mail.google.com/mail/u/0/", "https://docs.google.com/document/d/1"));
         assert!(!here("https://ntfy.example.com/", "https://accounts.google.com/"));
+        let popup = |u: &str| auth_popup(&Url::parse(u).unwrap());
+        assert!(popup("https://accounts.google.com/gsi/select?client_id=x&ux_mode=popup"));
+        assert!(popup("https://accounts.google.com/o/oauth2/v2/auth?client_id=x"));
+        assert!(popup("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=x"));
+        assert!(popup("https://appleid.apple.com/auth/authorize?client_id=x"));
+        assert!(popup("https://github.com/login/oauth/authorize?client_id=x"));
+        assert!(!popup("https://www.google.com/url?q=https://example.com"));
+        assert!(!popup("https://docs.google.com/document/d/1"));
+        assert!(!popup("http://accounts.example.com/"));
         assert_eq!(store_id(&Url::parse("https://mail.google.com").unwrap()), store_id(&Url::parse("https://chat.google.com").unwrap()));
         assert_ne!(store_id(&Url::parse("https://mail.google.com").unwrap()), store_id(&Url::parse("https://ntfy.example.com").unwrap()));
     }

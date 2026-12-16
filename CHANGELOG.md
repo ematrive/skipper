@@ -7,6 +7,7 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 ### Corretto
 
 - **Numero rosso delle pagine web con più finestre**: leggendo le notifiche di una pagina in una finestra, il numero rosso restava nelle altre, che contavano anche le notifiche arrivate mentre la pagina era già sotto gli occhi. Ora sparisce ovunque.
+- **«Continua con Google» nelle pagine web**: il pulsante di accesso di un sito (per esempio Telescope) apriva il login nel browser, che dopo l'accesso restava su una pagina bianca e la pagina in Skipper non si collegava. Ora il login con Google, Microsoft, Apple o GitHub si apre in una finestrella di Skipper, che si chiude da sola a login fatto.
 
 ## [1.51.0] - 2026-12-15
 
