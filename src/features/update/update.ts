@@ -4,7 +4,7 @@
  * (`plugins.updater` in tauri.conf.json).
  */
 import { getVersion } from "@tauri-apps/api/app";
-import { relaunch } from "@tauri-apps/plugin-process";
+import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useSyncExternalStore } from "react";
 import { toAppError } from "../../lib/api";
@@ -65,7 +65,8 @@ export const updateApi = {
   installAndRestart: async () => {
     if (!found || downloaded !== found.version) throw new Error("aggiornamento non ancora scaricato");
     await found.install();
-    await relaunch();
+    // Not plugin-process' relaunch: on macOS it duplicated the Dock icon (src-tauri/src/relaunch.rs).
+    await invoke("app_relaunch");
   },
 };
 

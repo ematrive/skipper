@@ -399,7 +399,8 @@ fn take_ui(dir: &Path) -> Result<Option<BTreeMap<String, String>>> {
 
 #[tauri::command]
 pub async fn backup_relaunch(app: AppHandle) -> CmdResult<()> {
-    app.restart();
+    crate::relaunch::relaunch(&app);
+    Ok(())
 }
 
 /// The preferences of a restored backup, once (then the folder of the restore goes away).

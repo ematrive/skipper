@@ -44,6 +44,7 @@ pub mod passwords;
 pub mod procedures;
 pub mod recipe_js;
 pub mod redact;
+pub mod relaunch;
 pub mod secrets;
 pub mod npm;
 pub mod sinlog;
@@ -508,6 +509,7 @@ pub fn run() {
             backup::backup_inspect,
             backup::backup_restore,
             backup::backup_relaunch,
+            relaunch::app_relaunch,
             backup::backup_take_ui,
             passwords::pw_state,
             passwords::pw_lock,
