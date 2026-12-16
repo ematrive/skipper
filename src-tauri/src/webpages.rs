@@ -715,15 +715,18 @@ fn auth_popup(u: &Url) -> bool {
     u.scheme() == "https" && (login_host(u) || ["oauth", "authorize", "/gsi/", "saml"].iter().any(|p| path.contains(p)))
 }
 
-/// Opens sign-in `u` as a popup of page `id`, sharing its webview configuration (macOS: same
+/// Opens a sign-in popup of page `id` (WebKit loads its address), sharing its webview configuration (macOS: same
 /// cookies, `window.opener` works).
-fn open_auth_popup(app: &AppHandle, id: &str, u: &Url, features: tauri::webview::NewWindowFeatures) -> tauri::Result<tauri::WebviewWindow> {
+fn open_auth_popup(app: &AppHandle, id: &str, features: tauri::webview::NewWindowFeatures) -> tauri::Result<tauri::WebviewWindow> {
     let n = POPUPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let label = format!("{POPUP_PREFIX}{id}-{n}");
     let name = NAMES.lock().unwrap().get(id).cloned().unwrap_or_default();
     let (close_app, close_label, page_id) = (app.clone(), label.clone(), id.to_string());
     let (cred_app, cred_id) = (app.clone(), id.to_string());
-    tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(u.clone()))
+    // Empty: WebKit loads the request itself into the webview handed back (`Create`). Loading `u`
+    // here too was a second navigation, started by the app, that cut the popup off its opener:
+    // `/gsi/transform` stayed blank and the login never reached the page.
+    tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External("about:blank".parse().expect("about:blank")))
         .title(if name.is_empty() { "Accesso".to_string() } else { format!("Accesso – {name}") })
         .inner_size(500.0, 650.0)
         .center()
@@ -756,7 +759,9 @@ fn open_auth_popup(app: &AppHandle, id: &str, u: &Url, features: tauri::webview:
                 });
                 return false;
             }
-            may_navigate(u)
+            let ok = may_navigate(u);
+            log::debug!("popup di accesso {close_label}: navigazione {} verso {}", if ok { "consentita" } else { "rifiutata" }, crate::diaglog::url(u));
+            ok
         })
         // The login sent goes to the page («Salvare la password?» in its toolbar); keys of the
         // page's script, links: nothing opens from the popup.
@@ -859,7 +864,7 @@ fn create(app: &AppHandle, window: &tauri::Window, id: &str, url: &str, pos: Log
                 log::debug!("pagina {key_id}: nuova finestra rifiutata: {}", crate::diaglog::url(&u));
             } else if auth_popup(&u) {
                 // Built here, on the main thread, as Tauri asks for `Create`.
-                match open_auth_popup(&key_app, &key_id, &u, features) {
+                match open_auth_popup(&key_app, &key_id, features) {
                     Ok(window) => {
                         log::debug!("pagina {key_id}: accesso aperto in un popup: {}", crate::diaglog::url(&u));
                         // Closed: the key of the page no longer offers the sign-in's passwords.
