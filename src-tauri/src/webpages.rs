@@ -718,6 +718,8 @@ fn auth_popup(u: &Url) -> bool {
 /// Opens a sign-in popup of page `id` (WebKit loads its address), sharing its webview configuration (macOS: same
 /// cookies, `window.opener` works).
 fn open_auth_popup(app: &AppHandle, id: &str, features: tauri::webview::NewWindowFeatures) -> tauri::Result<tauri::WebviewWindow> {
+    #[cfg(target_os = "macos")]
+    popup_close::install(app);
     let n = POPUPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let label = format!("{POPUP_PREFIX}{id}-{n}");
     let name = NAMES.lock().unwrap().get(id).cloned().unwrap_or_default();
@@ -774,6 +776,57 @@ fn open_auth_popup(app: &AppHandle, id: &str, features: tauri::webview::NewWindo
             NewWindowResponse::Deny
         })
         .build()
+}
+
+/// The page that opened a sign-in popup closes it (`popup.close()`, Google's sign-in once the
+/// login is back): WebKit asks the UI delegate `webViewDidClose:`, which wry's delegate does not
+/// have, so the popup stayed open and blank. The method is added to wry's delegate class and
+/// closes only Skipper's sign-in popups (the pages are not opened by a script: WebKit never asks
+/// for them).
+#[cfg(target_os = "macos")]
+mod popup_close {
+    use std::sync::OnceLock;
+
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::sel;
+    use tauri::{AppHandle, Manager};
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    unsafe extern "C-unwind" fn did_close(_this: *mut AnyObject, _cmd: Sel, webview: *mut AnyObject) {
+        let Some(app) = APP.get() else { return };
+        if webview.is_null() {
+            return;
+        }
+        let window: *mut AnyObject = unsafe { msg_send![webview, window] };
+        for (label, w) in app.webview_windows() {
+            if super::is_auth_popup(&label) && w.ns_window().is_ok_and(|p| p.cast::<AnyObject>() == window) {
+                log::debug!("popup di accesso {label}: chiuso dalla pagina che l'ha aperto");
+                // Not from inside WebKit's own callback.
+                tauri::async_runtime::spawn(async move {
+                    let _ = w.close();
+                });
+            }
+        }
+    }
+
+    pub fn install(app: &AppHandle) {
+        if APP.set(app.clone()).is_err() {
+            return;
+        }
+        let Some(class) = AnyClass::get(c"WryWebViewUIDelegate") else {
+            log::warn!("classe del delegato di wry non trovata: i popup di accesso non si chiuderanno da soli");
+            return;
+        };
+        let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) = did_close;
+        // SAFETY: the signature matches `v@:@` (void, self, _cmd, WKWebView*).
+        let imp: Imp = unsafe { std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject), Imp>(f) };
+        let added = unsafe { objc2::ffi::class_addMethod((class as *const AnyClass).cast_mut(), sel!(webViewDidClose:), imp, c"v@:@".as_ptr()) };
+        if !added.as_bool() {
+            log::warn!("webViewDidClose: non aggiunto al delegato di wry (c'è già?)");
+        }
+    }
 }
 
 /// A sign-in popup of a page (`webauth-<id>-<n>`).
