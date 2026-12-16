@@ -4,6 +4,8 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.51.1] - 2026-12-16
+
 ### Corretto
 
 - **Numero rosso delle pagine web con più finestre**: leggendo le notifiche di una pagina in una finestra, il numero rosso restava nelle altre, che contavano anche le notifiche arrivate mentre la pagina era già sotto gli occhi. Ora sparisce ovunque.
