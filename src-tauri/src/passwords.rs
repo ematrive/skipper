@@ -406,7 +406,7 @@ pub fn fill_script(username: &str, password: Option<&str>, auto: bool) -> String
 
 /// Page `id`'s current address.
 fn page_url(app: &AppHandle, id: &str) -> Result<Url> {
-    let w = app.get_webview(&format!("web-{id}")).context("la pagina non è aperta")?;
+    let w = crate::webpages::login_webview(app, id).context("la pagina non è aperta")?;
     w.url().context("indirizzo della pagina non leggibile")
 }
 
@@ -422,7 +422,7 @@ async fn fill_as(app: &AppHandle, store: &Store, page_id: &str, login_id: &str, 
         if crate::webpages::site(&cur) != site || (cur.scheme() == "http" && l.origin.starts_with("https://")) {
             return Err(AppError::other(format!("la pagina ora è su {}, non su {site}: non compilo", cur.host_str().unwrap_or("?"))).into());
         }
-        app.get_webview(&format!("web-{page_id}")).context("la pagina non è aperta")
+        crate::webpages::login_webview(app, page_id).context("la pagina non è aperta")
     };
     check()?;
     unlock(store, format!("compilare l'accesso a {site}")).await?;
@@ -430,6 +430,10 @@ async fn fill_as(app: &AppHandle, store: &Store, page_id: &str, login_id: &str, 
     let w = check()?;
     let pw = crate::secrets::get(&l.id, PW).await?;
     w.eval(fill_script(&l.username, pw.as_deref(), auto)).map_err(anyhow::Error::from)?;
+    // Chosen from the key of the page: the sign-in popup comes back in front.
+    if crate::webpages::is_auth_popup(w.label()) {
+        let _ = w.window().set_focus();
+    }
     // Filled on the first step of a login in two steps (only the user): the password follows
     // by itself on the next screen. Any other fill arms nothing.
     if !auto && LAST_FORM.lock().unwrap().get(page_id) == Some(&Some(false)) {

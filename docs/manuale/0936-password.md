@@ -42,6 +42,8 @@ Se hai già una password per quel sito e quell'utente e ne usi una diversa, comp
 
 Funziona anche con gli accessi in due passaggi, come quello di Google (prima l'utente, poi la password in una seconda schermata): l'utente viene ricordato dal primo passaggio.
 
+Se il sito apre l'accesso in una finestrella (per esempio **Continua con Google**), le password si scelgono dalla chiave **🔑** nella barra della pagina che l'ha aperta: Skipper compila la finestrella e la riporta davanti. Anche **Salvare la password?** compare in quella barra.
+
 ### Accedere con una password salvata
 
 Quando la pagina mostra un modulo di accesso e hai password per quel sito, la chiave 🔑 nella barra della pagina diventa **blu**. Cliccala e scegli **Accedi come *utente***: dopo Touch ID Skipper compila utente e password nella pagina. Premi tu il pulsante di accesso del sito.

@@ -85,6 +85,9 @@ fn forwarded_key(key: &str) -> bool {
 
 const INIT_SCRIPT: &str = r#"(() => {
   if (window.top !== window) return;
+  // Added to the sign-in popups too, whose user scripts may be the page's own (macOS): once.
+  if (window.__skipperInit) return;
+  window.__skipperInit = true;
   // A field of the site being typed in: ⌘B / ⌘K are the site's (bold, link…).
   const editable = (e) => {
     const t = e.composedPath ? e.composedPath()[0] : e.target;
@@ -511,7 +514,7 @@ fn cred_params(u: &Url) -> Option<(Url, String, String)> {
 /// must be of the site it is on, or of its saved address (the page may have moved on already).
 async fn page_login(app: AppHandle, id: String, claimed: Url, user: String, pw: String) {
     let site_claimed = site(&claimed);
-    let here = webview(&app, &id).and_then(|w| w.url().ok()).map(|u| site(&u));
+    let here = login_webview(&app, &id).and_then(|w| w.url().ok()).map(|u| site(&u));
     let start = STARTS.lock().unwrap().get(&id).cloned();
     let on_site = here.as_deref() == Some(site_claimed.as_str());
     if !on_site && start.as_deref() != Some(site_claimed.as_str()) {
@@ -718,15 +721,30 @@ fn open_auth_popup(app: &AppHandle, id: &str, u: &Url, features: tauri::webview:
     let n = POPUPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let label = format!("{POPUP_PREFIX}{id}-{n}");
     let name = NAMES.lock().unwrap().get(id).cloned().unwrap_or_default();
-    let (close_app, close_label) = (app.clone(), label.clone());
+    let (close_app, close_label, page_id) = (app.clone(), label.clone(), id.to_string());
+    let (cred_app, cred_id) = (app.clone(), id.to_string());
     tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(u.clone()))
         .title(if name.is_empty() { "Accesso".to_string() } else { format!("Accesso – {name}") })
         .inner_size(500.0, 650.0)
         .center()
         .window_features(features)
         .user_agent(&USER_AGENT)
+        .initialization_script(INIT_SCRIPT)
         .initialization_script(POPUP_SCRIPT)
         .on_navigation(move |u| {
+            // The sign-in form of the popup lights the key of its page (passwords: login_webview).
+            if let Some(form) = login_form_params(u) {
+                let (app, id) = (close_app.clone(), page_id.clone());
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = crate::passwords::form_seen(&app, &id, form).await {
+                        log::debug!("modulo di accesso del popup della pagina {id}: {e:#}");
+                    }
+                });
+                return false;
+            }
+            if notify_params(u).is_some() {
+                return false;
+            }
             if u.as_str().starts_with(CLOSE_URL) {
                 let (app, label) = (close_app.clone(), close_label.clone());
                 // Off the handler: closing the webview from inside its own navigation callback.
@@ -740,9 +758,30 @@ fn open_auth_popup(app: &AppHandle, id: &str, u: &Url, features: tauri::webview:
             }
             may_navigate(u)
         })
-        // Keys and notifications of the page's script, links: nothing opens from the popup.
-        .on_new_window(|_, _| NewWindowResponse::Deny)
+        // The login sent goes to the page («Salvare la password?» in its toolbar); keys of the
+        // page's script, links: nothing opens from the popup.
+        .on_new_window(move |u, _| {
+            if u.as_str().starts_with(CRED_URL)
+                && let Some((o, user, pw)) = cred_params(&u)
+            {
+                tauri::async_runtime::spawn(page_login(cred_app.clone(), cred_id.clone(), o, user, pw));
+            }
+            NewWindowResponse::Deny
+        })
         .build()
+}
+
+/// A sign-in popup of a page (`webauth-<id>-<n>`).
+pub fn is_auth_popup(label: &str) -> bool {
+    label.starts_with(POPUP_PREFIX)
+}
+
+/// Where page `id` signs in: its latest sign-in popup still open, else the page itself. Passwords
+/// are offered for, filled in and checked against this one.
+pub fn login_webview(app: &AppHandle, id: &str) -> Option<tauri::Webview> {
+    let prefix = format!("{POPUP_PREFIX}{id}-");
+    let popup = app.webview_windows().into_keys().filter_map(|l| l.strip_prefix(&prefix).and_then(|n| n.parse::<u32>().ok()).map(|n| (n, l))).max().map(|(_, l)| l);
+    popup.and_then(|l| app.get_webview(&l)).or_else(|| webview(app, id))
 }
 
 /// Closes the sign-in popups of page `id` (the page is closed or deleted).
@@ -823,6 +862,16 @@ fn create(app: &AppHandle, window: &tauri::Window, id: &str, url: &str, pos: Log
                 match open_auth_popup(&key_app, &key_id, &u, features) {
                     Ok(window) => {
                         log::debug!("pagina {key_id}: accesso aperto in un popup: {}", crate::diaglog::url(&u));
+                        // Closed: the key of the page no longer offers the sign-in's passwords.
+                        let (app, id) = (key_app.clone(), key_id.clone());
+                        window.on_window_event(move |e| {
+                            if let tauri::WindowEvent::Destroyed = e {
+                                let (app, id) = (app.clone(), id.clone());
+                                tauri::async_runtime::spawn(async move {
+                                    let _ = crate::passwords::form_seen(&app, &id, None).await;
+                                });
+                            }
+                        });
                         return NewWindowResponse::Create { window };
                     }
                     Err(e) => {
