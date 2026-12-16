@@ -812,14 +812,16 @@ mod popup_close {
 
     static INSTALLED: AtomicBool = AtomicBool::new(false);
 
-    /// Once, from the first popup: wry's delegate class is taken from the popup's own delegate,
-    /// because objc2 names it with module and version (`wry::…::WryWebViewUIDelegate0.57.3`).
-    pub fn install(app: &AppHandle, popup: &tauri::WebviewWindow) {
+    /// Once, from the first web page, before any popup exists: WebKit asks a delegate which
+    /// methods it has when it is set, and remembers (added afterwards, the first popup never got
+    /// `webViewDidClose:`). The class is taken from the page's own delegate, because objc2 names
+    /// it with module and version (`wry::…::WryWebViewUIDelegate0.57.3`).
+    pub fn install(app: &AppHandle, page: &tauri::Webview) {
         let _ = APP.set(app.clone());
         if INSTALLED.load(Ordering::Relaxed) {
             return;
         }
-        let r = popup.with_webview(|pw| {
+        let r = page.with_webview(|pw| {
             if INSTALLED.swap(true, Ordering::Relaxed) {
                 return;
             }
@@ -827,7 +829,7 @@ mod popup_close {
             let delegate: *mut AnyObject = unsafe { msg_send![wk, UIDelegate] };
             let Some(delegate) = (unsafe { delegate.as_ref() }) else {
                 INSTALLED.store(false, Ordering::Relaxed);
-                log::warn!("popup di accesso senza delegato: non si chiuderà da solo");
+                log::warn!("pagina web senza delegato: i popup di accesso non si chiuderanno da soli");
                 return;
             };
             let class: &AnyClass = delegate.class();
@@ -842,7 +844,7 @@ mod popup_close {
             }
         });
         if let Err(e) = r {
-            log::warn!("popup di accesso: delegato non raggiungibile ({e})");
+            log::warn!("delegato della pagina web non raggiungibile ({e}): i popup di accesso non si chiuderanno da soli");
         }
     }
 }
@@ -938,8 +940,6 @@ fn create(app: &AppHandle, window: &tauri::Window, id: &str, url: &str, pos: Log
                 match open_auth_popup(&key_app, &key_id, features) {
                     Ok(window) => {
                         log::debug!("pagina {key_id}: accesso aperto in un popup: {}", crate::diaglog::url(&u));
-                        #[cfg(target_os = "macos")]
-                        popup_close::install(&key_app, &window);
                         // Closed: the key of the page no longer offers the sign-in's passwords.
                         let (app, id) = (key_app.clone(), key_id.clone());
                         window.on_window_event(move |e| {
@@ -1015,6 +1015,9 @@ fn create(app: &AppHandle, window: &tauri::Window, id: &str, url: &str, pos: Log
     log::info!("pagina {id} aperta: {}", crate::diaglog::url_str(url));
     #[cfg(target_os = "macos")]
     clicks::track(&w, &id);
+    // Before any sign-in popup: WebKit reads which methods a delegate has when it is set.
+    #[cfg(target_os = "macos")]
+    popup_close::install(&app, &w);
     if let Some(dark) = *DARK.lock().unwrap() {
         apply_theme(&w, dark);
     }
