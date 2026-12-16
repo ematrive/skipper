@@ -43,7 +43,7 @@ Accanto al nome nella barra laterale:
 
 ## Notifiche
 
-Quando un sito manda una notifica (per esempio ntfy, all'arrivo di un messaggio), Skipper la mostra come notifica del Mac, col nome della pagina davanti al titolo, e aggiunge un numero rosso accanto alla pagina nella barra laterale. Il numero sparisce quando apri la pagina.
+Quando un sito manda una notifica (per esempio ntfy, all'arrivo di un messaggio), Skipper la mostra come notifica del Mac, col nome della pagina davanti al titolo, e aggiunge un numero rosso accanto alla pagina nella barra laterale. Il numero sparisce quando apri la pagina, in tutte le finestre di Skipper.
 
 - Una pagina **affiancata** mostra il numero rosso anche sulla sua linguetta in basso a destra e, con la vista affiancata nascosta, sulla striscia sul bordo. Conta come letta solo quando il suo lato è quello attivo (la riga blu in alto): se lavori sull'altro lato, le notifiche si accumulano finché non fai clic sulla pagina.
 

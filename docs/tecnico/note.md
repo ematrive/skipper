@@ -58,6 +58,7 @@ Perché alcune cose sono fatte così, cosa ha già fatto perdere tempo e quali l
 ### Finestre e macOS
 
 - **Testi e pagine web si spostano tra le finestre, non si copiano** (33e97d3, a8693a7, `texts_owner.rs`): è stata una scelta dell'utente.
+- **Notifiche delle pagine web contate in ogni finestra** (`webpages.ts`, `pings`): `web:notify` arriva a tutte le finestre e ognuna tiene il suo conto. La finestra che legge la pagina (o la guarda quando arriva una notifica) manda `web:read`, e le altre azzerano il loro.
 - **Clic nelle pagine web letti da un monitor AppKit** (`NSEvent addLocalMonitor`), non da uno script nella pagina, che i siti bloccavano (feae061).
 - **Pannello dei widget come NSPanel non attivante**: sopra un'app a tutto schermo macOS non cambia Spazio (bb7ede8).
 - **Nessun valore predefinito dell'organizzazione nel codice** (repository pubblico): archivio del team, indirizzo dell'helpdesk, server ntfy e repository delle procedure partono vuoti. Archivio, helpdesk e ntfy si salvano interi appena configurati, quindi le installazioni esistenti hanno già i loro valori; il repository delle procedure invece funzionava anche senza impostazioni salvate, e `procedures::repo::keep_old_default` all'avvio salva l'indirizzo `origin` del clone già presente nella cartella dati. Gli esempi nei test, nel mock e nel manuale usano nomi inventati (Acme, Globex, `example.com`).

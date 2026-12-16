@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { formDialog, confirmDialog } from "./dialog";
 import { notify } from "./notify";
 import { errMsg } from "./api";
@@ -143,12 +143,21 @@ export function viewingWebPage(id: string, on: boolean, read = on) {
   else viewing.delete(id);
   if (read) {
     reading.add(id);
-    if (state.pings[id]) {
-      const { [id]: _p, ...pings } = state.pings;
-      set({ pings });
-    }
+    clearPings(id);
+    readElsewhere(id);
   } else reading.delete(id);
 }
+
+/** The page's notifications are no longer counted (here). */
+function clearPings(id: string) {
+  if (!state.pings[id]) return;
+  const { [id]: _p, ...pings } = state.pings;
+  set({ pings });
+}
+
+/** Every window counts the notifications on its own: the others drop theirs when this one reads the page. */
+const READ_EVENT = "web:read";
+const readElsewhere = (id: string) => void emit(READ_EVENT, { id, window: WINDOW_LABEL }).catch(() => {});
 
 /** What to show on the page's red dot: unread from its title, or its notifications not seen. */
 export function badgeOf(s: State, id: string): number {
@@ -166,9 +175,10 @@ function start() {
   void listen<{ id: string; title: string; body: string }>("web:notify", (e) => {
     const id = e.payload.id;
     // On screen on the active side: already read (the keyboard may be inside the page, so no focus check here).
-    if (reading.has(id)) return;
+    if (reading.has(id)) return readElsewhere(id);
     set({ pings: { ...state.pings, [id]: (state.pings[id] ?? 0) + 1 } });
   }).catch(() => {});
+  void listen<{ id: string; window: string }>(READ_EVENT, (e) => e.payload.window !== WINDOW_LABEL && clearPings(e.payload.id)).catch(() => {});
   void listen<{ id: string; title: string }>("web:title", (e) => set({ titles: { ...state.titles, [e.payload.id]: e.payload.title } })).catch(() => {});
   void listen<{ id: string; url: string; loading: boolean }>("web:loaded", (e) => set({ where: { ...state.where, [e.payload.id]: { url: e.payload.url, loading: e.payload.loading } } })).catch(() => {});
   void listen<{ id: string; url: string; path: string; state: WebDownload["state"] }>("web:download", (e) => {
