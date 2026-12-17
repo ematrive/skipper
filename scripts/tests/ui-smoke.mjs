@@ -55,6 +55,12 @@ await step("stato del server: Panoramica e Host", async () => {
   await p.locator("p:visible", { hasText: "Ultimi 30 giorni" }).first().waitFor({ timeout: 5000 });
   if (process.env.SHOTS) await p.screenshot({ path: `${shots}/host.png` });
 });
+await step("Modalità brave dal tasto destro sul server: non abilitata, apre il modulo sulla casella", async () => {
+  await p.getByText("File server demo", { exact: true }).first().click({ button: "right" });
+  await p.getByText("Modalità brave…").first().click();
+  await p.locator("label:visible", { hasText: "Modalità brave: sudo senza password a tempo" }).first().waitFor({ timeout: 5000 });
+  await p.getByRole("button", { name: "Annulla", exact: true }).first().click();
+});
 await step("conferma di produzione su una query distruttiva", async () => {
   await p.getByText("Demo MySQL").first().click();
   await p.waitForTimeout(800);

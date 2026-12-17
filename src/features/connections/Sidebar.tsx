@@ -15,11 +15,13 @@ import { toggleChat } from "../ai/chatStore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { markVersionSeen, openHelp, showTour, useUnseenVersion } from "../../lib/help";
 import { tourFor } from "../help/tour";
-import { agentsAllowed, formatWhen, toolsApi, type ConnectionConfig, type DbKind, type ServerConfig } from "../../lib/api";
+import { agentsAllowed, braveApi, formatWhen, serverConn, toAppError, toolsApi, type ConnectionConfig, type DbKind, type ServerConfig } from "../../lib/api";
 import { setTheme, useTheme, type Theme } from "../../lib/theme";
 import { TeamSettings } from "../team/TeamSettings";
 import { syncTeam, useTeam, type TeamState } from "../team/team";
 import { braveOn, braveTitle, useBrave } from "../../lib/brave";
+import { extendGrant, offerReport, openBrave, openBraveReport, startOnMac } from "../terminal/BravePanel";
+import { notify } from "../../lib/notify";
 import { teamInvestigationsTitle, useTeamInvestigations } from "../../lib/teamInvestigations";
 import { useHelpdesk, waiting as helpdeskWaiting } from "../../lib/helpdesk";
 import { OPEN_EVENT as HELPDESK_OPEN } from "../helpdesk/HelpdeskPills";
@@ -60,7 +62,8 @@ interface Props {
   onConnect: (id: string) => void;
   onNewServer: (group?: string) => void;
   onNewResource: (serverId: string) => void;
-  onEditServer: (id: string) => void;
+  /** `focus: "brave"` opens the form at «Modalità brave». */
+  onEditServer: (id: string, focus?: "brave") => void;
   onEditResource: (id: string) => void;
   onDuplicateServer: (id: string) => void;
   onDuplicateResource: (id: string) => void;
@@ -677,6 +680,37 @@ export function Sidebar(props: Props) {
       });
     },
   });
+  /** «Modalità brave» in the server's menu: the window, the quick actions while sudo is on, or
+   *  the form at «Modalità brave» when it isn't enabled for the server. */
+  const braveItems = (s: ServerConfig): MenuItem[] => {
+    const b = braveOn(brave, s.id);
+    const enabled = !!(s.agents && s.brave);
+    if (!enabled && !b) return [{ label: "Modalità brave…", hint: "Da abilitare nel modulo del server (serve l'accesso degli agenti)", onClick: () => props.onEditServer(s.id, "brave") }];
+    const at = b ? new Date(b.until).toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" }) : "";
+    const mine = brave.mine[s.id];
+    if (b?.mine && mine) {
+      const run = (what: string, p: Promise<unknown>) => void p.catch((e) => notify(`${what}: ${toAppError(e).message}`, "err"));
+      return [
+        {
+          label: `Brave attivo fino alle ${at}`,
+          hint: b.services ? "solo servizi" : "sudo senza password",
+          children: [
+            { label: "Revoca ora", onClick: () => run("Revoca", braveApi.disable(s.id).then(() => offerReport(s.id))) },
+            { label: "+15 min", onClick: () => run("Prolunga", extendGrant(mine, 15)) },
+            { label: "+30 min", onClick: () => run("Prolunga", extendGrant(mine, 30)) },
+            "sep",
+            { label: "Avvia Claude Code del Mac", hint: "Con sudo senza password attivo", onClick: () => run("Claude Code del Mac", startOnMac(serverConn(s), true)) },
+            { label: "Rapporto d'intervento…", onClick: () => openBraveReport(s.id) },
+            { label: "Apri la finestra Brave…", onClick: () => openBrave(s.id) },
+          ],
+        },
+      ];
+    }
+    return [
+      ...(b ? [{ label: `Brave acceso da ${b.by ?? "un collega"} fino alle ${at}`, disabled: true }] : []),
+      { label: "Modalità brave…", hint: enabled ? "sudo senza password a tempo, per le emergenze" : "Da abilitare nel modulo del server", onClick: () => (enabled ? openBrave(s.id) : props.onEditServer(s.id, "brave")) },
+    ];
+  };
   /** Context menu of a server. */
   const serverMenu = (s: ServerConfig) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -686,6 +720,7 @@ export function Sidebar(props: Props) {
       items: [
         { header: s.name },
         { label: "Panoramica", onClick: () => props.onServerTool(s.id, "home") },
+        ...(s.ssh ? braveItems(s) : []),
         ...(tunnelsOn.some((t) => t.serverId === s.id)
           ? [
               {
@@ -1119,7 +1154,15 @@ export function Sidebar(props: Props) {
               <span className={`absolute top-0.5 left-0.5 size-1.5 rounded-full ${currentServer === s.id ? "ring-1 ring-white" : ""}`} style={{ background: serverDot(s) }} />
               {isOpenServer(s) && <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-emerald-500" />}
               {braveOn(brave, s.id) && (
-                <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-red-600 p-px text-white" title={braveTitle(braveOn(brave, s.id)!)}>
+                <span
+                  role="button"
+                  className="absolute -right-0.5 -bottom-0.5 rounded-full bg-red-600 p-px text-white"
+                  title={`${braveTitle(braveOn(brave, s.id)!)} · clic per la finestra Brave`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openBrave(s.id);
+                  }}
+                >
                   <Flame className="brave-flicker size-2.5" />
                 </span>
               )}
@@ -1344,7 +1387,15 @@ export function Sidebar(props: Props) {
                       {s.name}
                     </span>
                     {braveOn(brave, s.id) && (
-                      <span title={braveTitle(braveOn(brave, s.id)!)}>
+                      <span
+                        role="button"
+                        className="rounded hover:bg-red-600/20"
+                        title={`${braveTitle(braveOn(brave, s.id)!)} · clic per la finestra Brave`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openBrave(s.id);
+                        }}
+                      >
                         <Flame className={`brave-flicker size-3.5 shrink-0 ${selected ? "text-white" : "text-red-600"}`} />
                       </span>
                     )}

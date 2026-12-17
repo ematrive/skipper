@@ -27,11 +27,13 @@ interface Props {
   onCancel: () => void;
   /** «Duplica»: id of the original server, whose SSH secret is reused. */
   copyFrom?: string;
+  /** Opened to switch something on: «brave» scrolls to Modalità brave and highlights it. */
+  focus?: "brave";
 }
 
 const NEW_SSH = { host: "", port: 22, user: "", auth: { type: "agent" } as SshAuth };
 
-export function ServerForm({ initial, groups, resources, onSaved, onDeleted, onCancel, copyFrom }: Props) {
+export function ServerForm({ initial, groups, resources, onSaved, onDeleted, onCancel, copyFrom, focus }: Props) {
   const [s, setS] = useState<ServerConfig>(initial);
   const team = useTeam();
   const joined = !!team.status?.joined;
@@ -41,6 +43,15 @@ export function ServerForm({ initial, groups, resources, onSaved, onDeleted, onC
   const [busy, setBusy] = useState<"test" | "save" | null>(null);
   const [test, setTest] = useState<{ ok: true; r: TestResult } | { ok: false; msg: string; save?: boolean } | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const braveRef = useRef<HTMLLabelElement>(null);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (focus !== "brave") return;
+    braveRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlash(true);
+    const t = window.setTimeout(() => setFlash(false), 2500);
+    return () => window.clearTimeout(t);
+  }, [focus, initial.id]);
   useEffect(() => {
     if (test) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [test]);
@@ -405,7 +416,7 @@ export function ServerForm({ initial, groups, resources, onSaved, onDeleted, onC
                     </span>
                   </div>
                 )}
-                <label className={`col-span-6 flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 ${s.brave ? "border-red-500 bg-red-50 dark:border-red-800 dark:bg-red-950/40" : "border-zinc-200 dark:border-zinc-800"} ${s.ssh && s.agents ? "" : "opacity-60"}`}>
+                <label ref={braveRef} className={`col-span-6 flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 transition-shadow ${flash ? "ring-2 ring-red-500 ring-offset-2 dark:ring-offset-zinc-900" : ""} ${s.brave ? "border-red-500 bg-red-50 dark:border-red-800 dark:bg-red-950/40" : "border-zinc-200 dark:border-zinc-800"} ${s.ssh && s.agents ? "" : "opacity-60"}`}>
                   <input type="checkbox" className="mt-0.5" checked={!!s.brave} disabled={!s.ssh || (!s.agents && !s.brave)} onChange={(e) => set("brave", e.target.checked)} />
                   <span>
                     <span className={`flex items-center gap-1.5 font-semibold ${s.brave ? "text-red-700 dark:text-red-400" : ""}`}>
@@ -414,7 +425,7 @@ export function ServerForm({ initial, groups, resources, onSaved, onDeleted, onC
                     </span>
                     <span className="mt-0.5 block text-xs text-zinc-500">
                       {s.agents || s.brave
-                        ? "Claude Code del Mac è già tra gli agenti con l'accesso degli agenti (ogni comando che non è una lettura va approvato). La Modalità brave aggiunge nel Terminale il pulsante Brave, che accende sudo senza password con la password sudo e per un tempo limitato. Solo su questo Mac: non viene condivisa con il team."
+                        ? "Claude Code del Mac è già tra gli agenti con l'accesso degli agenti (ogni comando che non è una lettura va approvato). La Modalità brave aggiunge il pulsante Brave (nel Terminale, nella Panoramica e nel menu del server), che accende sudo senza password con la password sudo e per un tempo limitato. Solo su questo Mac: non viene condivisa con il team."
                         : "Richiede l'accesso degli agenti."}
                     </span>
                   </span>

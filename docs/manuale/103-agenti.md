@@ -554,7 +554,19 @@ Ogni comando va nel **registro** (Strumenti → Registro produzione) anche se il
 
 Per le **emergenze**: permette di dare a [Claude Code del Mac](#claude-code-del-mac) `sudo` **senza password per un tempo limitato**, con l'utente SSH del server. Va attivata a mano, server per server, in **Server → Agenti → Modalità brave** (serve anche l'accesso degli agenti). È una scelta di questo Mac: non viene condivisa con il team. Senza Modalità brave Claude Code del Mac funziona lo stesso, ma senza sudo senza password.
 
-Nel **Terminale** del server compare il pulsante rosso **Brave**, che apre una finestra per accendere sudo senza password, prolungarlo o revocarlo. Claude Code del Mac si avvia dal menu **Agente** del Terminale.
+La finestra **Brave**, per accendere sudo senza password, prolungarlo o revocarlo, si apre da più punti:
+
+- il pulsante rosso **Brave** nel **Terminale** del server;
+- il tasto destro sul server nella barra laterale, voce **Modalità brave…**;
+- il riquadro rosso **Brave** tra gli strumenti della **Panoramica** del server;
+- ⌘K, **Modalità brave su …** (il server in primo piano);
+- un clic sulla **fiammella rossa** accanto al nome del server, quando sudo è già acceso.
+
+Se la Modalità brave non è abilitata per il server, la voce del tasto destro e quella di ⌘K aprono il modulo del server sulla casella **Modalità brave**, evidenziata.
+
+Con sudo **già acceso da questo Mac**, il tasto destro sul server mostra **Brave attivo fino alle …** con un sottomenu: **Revoca ora**, **+15 min**, **+30 min**, **Avvia Claude Code del Mac**, **Rapporto d'intervento…** e **Apri la finestra Brave…**. Se l'ha acceso un collega, il menu dice chi e fino a quando.
+
+Claude Code del Mac si avvia dal pulsante **Avvia Claude Code del Mac** della finestra Brave, quando sudo è attivo, oppure dal menu **Agente** del Terminale.
 
 ### sudo senza password
 

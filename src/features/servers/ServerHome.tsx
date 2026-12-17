@@ -13,6 +13,8 @@ import { KindIcon, resourceTarget, serverTarget } from "./kinds";
 import { useDockerDetected } from "../../lib/docker";
 import { openProcedures } from "../procedures/procApi";
 import { TunnelsSummary } from "../tunnels/TunnelsSummary";
+import { braveOn, braveTitle, useBrave } from "../../lib/brave";
+import { openBrave } from "../terminal/BravePanel";
 
 interface Props {
   server: ServerConfig;
@@ -26,6 +28,7 @@ interface Props {
 }
 
 export function ServerHome({ server, resources, openIds, onStart, onEditResource, onNewResource, onTool, onChanged }: Props) {
+  const braveNow = braveOn(useBrave(), server.id);
   const docker = useDockerDetected()[server.id];
   const mon = useMonitor();
   const [busy, setBusy] = useState<string | null>(null);
@@ -198,6 +201,21 @@ export function ServerHome({ server, resources, openIds, onStart, onEditResource
                   <span className="block text-xs text-zinc-500">operazioni standard: nuovo utente SinLog…</span>
                 </span>
               </button>
+              {server.agents && server.brave && (
+                <button
+                  className={`flex items-start gap-3 rounded-lg border p-3 text-left ${braveNow ? "border-red-500 bg-red-50 dark:border-red-800 dark:bg-red-950/40" : "border-zinc-200 bg-white hover:border-red-400 dark:border-zinc-800 dark:bg-zinc-900/40 dark:hover:border-red-800"}`}
+                  onClick={() => openBrave(server.id)}
+                  title={braveNow ? braveTitle(braveNow) : "Modalità brave: sudo senza password a tempo per Claude Code del Mac, per le emergenze"}
+                >
+                  <Flame className={`mt-0.5 size-5 shrink-0 text-red-600 ${braveNow ? "brave-flicker" : ""}`} />
+                  <span>
+                    <span className="block font-medium text-red-700 dark:text-red-400">Brave</span>
+                    <span className="block text-xs text-zinc-500">
+                      {braveNow ? `sudo senza password fino alle ${new Date(braveNow.until).toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" })}${braveNow.mine ? "" : `, acceso da ${braveNow.by ?? "un collega"}`}` : "sudo senza password a tempo, per le emergenze"}
+                    </span>
+                  </span>
+                </button>
+              )}
             </div>
           </section>
         ) : (

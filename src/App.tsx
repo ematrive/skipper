@@ -57,7 +57,7 @@ import { PROCEDURES_EVENT } from "./features/procedures/procApi";
 import { MULTICMD_EVENT } from "./features/sinlog/multiCmdNav";
 import { hasLaravel } from "./features/laravel/apps";
 import { HomeView } from "./features/home/HomeView";
-import { BraveBar } from "./features/terminal/BravePanel";
+import { BraveBar, openBrave } from "./features/terminal/BravePanel";
 import { HelpdeskPills } from "./features/helpdesk/HelpdeskPills";
 import { LOCAL_ID, LocalWorkspace } from "./features/local/LocalWorkspace";
 import { getSettings, setSetting, useSettings } from "./lib/settings";
@@ -85,7 +85,7 @@ const MIN_PANE = 420;
 type Tool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "assistance" | "news" | "mcp" | "projects";
 type View =
   | { mode: "edit"; conn: ConnectionConfig; copyFrom?: string }
-  | { mode: "server"; server: ServerConfig; copyFrom?: string }
+  | { mode: "server"; server: ServerConfig; copyFrom?: string; focus?: "brave" }
   /** `id`: a server (each pane shows one server, on the section remembered for it). */
   | { mode: "workspace"; id: string }
   | { mode: "tool"; tool: Tool }
@@ -1326,6 +1326,12 @@ export default function App() {
       newWeb: () => void editWebPage(null, stateRef.current.servers).then((pg) => pg && showWeb(pg.id)),
       newConnection: () => setView({ mode: "server", server: emptyServer() }),
       newResource,
+      brave: (serverId: string) => {
+        const s = stateRef.current.servers.find((x) => x.id === serverId);
+        if (!s?.ssh) return;
+        if (s.agents && s.brave) openBrave(s.id);
+        else setView({ mode: "server", server: s, focus: "brave" });
+      },
       zoom: (dir: 1 | -1 | 0) => {
         setAppZoom(dir === 0 ? 1 : appZoom() * (dir > 0 ? 1.1 : 1 / 1.1));
         notify(`Zoom ${Math.round(appZoom() * 100)}%`, "info", { key: "zoom" });
@@ -1436,9 +1442,9 @@ export default function App() {
     });
   }, [select]);
 
-  const editServer = (id: string) => {
+  const editServer = (id: string, focus?: "brave") => {
     const srv = rawServers.find((x) => x.id === id);
-    if (srv) setView({ mode: "server", server: srv });
+    if (srv) setView({ mode: "server", server: srv, focus });
   };
   const editResource = (conn: ConnectionConfig) => setView({ mode: "edit", conn });
   /** Leaves a form: back to what was being edited, if it still exists. */
@@ -1637,6 +1643,7 @@ export default function App() {
           <ServerForm
             initial={view.server}
             copyFrom={view.copyFrom}
+            focus={view.focus}
             groups={groups}
             resources={connections.filter((c) => c.serverId === view.server.id)}
             onSaved={async (srv, isNew) => {

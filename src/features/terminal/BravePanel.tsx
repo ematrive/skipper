@@ -1,16 +1,18 @@
 /**
  * Brave mode of a server: Claude Code on this Mac running commands on the server through
  * Skipper, and passwordless sudo switched on for a limited time with the sudo password.
- * `BraveButton` sits in the server's terminal; `BraveBar` shows, wherever the user is, the
- * servers where sudo is on, with the time left and «Revoca ora».
+ * `BraveButton` sits in the server's terminal; `openBrave` opens the same window from anywhere
+ * (sidebar menu and flame, Panoramica, ⌘K); `BraveBar` shows, wherever the user is, the servers
+ * where sudo is on, with the time left and «Revoca ora», and hosts those windows.
  */
 import { useFloatSide } from "../../lib/webpages";
 import { listen } from "@tauri-apps/api/event";
-import { Fingerprint, Flame, GripVertical, Loader2, Minimize2, OctagonX, ShieldAlert, TimerReset, X } from "lucide-react";
+import { Bot, Fingerprint, Flame, GripVertical, Loader2, Minimize2, OctagonX, ShieldAlert, TimerReset, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { agentApi, braveApi, sinlogApi, toAppError, type AgentEvent, type BraveScope, type BraveSettings, type BraveStatus, type ConnectionConfig } from "../../lib/api";
+import { agentApi, api, braveApi, serverConn, sinlogApi, toAppError, type AgentEvent, type BraveScope, type BraveSettings, type BraveStatus, type ConnectionConfig } from "../../lib/api";
 import { confirmDialog, formDialog } from "../../lib/dialog";
 import { openHelp } from "../../lib/help";
+import { notify } from "../../lib/notify";
 import { SecretInput } from "../../lib/SecretInput";
 import { monitorApi } from "../../lib/monitor";
 import { agentTabTitle, navigate } from "../../lib/nav";
@@ -21,8 +23,11 @@ import { useBrave } from "../../lib/brave";
 /** Opens the «rapporto d'intervento» of a server, wherever the user is (BraveBar hosts it). */
 export const openBraveReport = (serverId: string) => window.dispatchEvent(new CustomEvent("connector:brave-report", { detail: serverId }));
 
+/** Opens the Brave window of a server, wherever the user is (BraveBar hosts it). */
+export const openBrave = (serverId: string) => window.dispatchEvent(new CustomEvent("connector:brave-open", { detail: serverId }));
+
 /** After a revocation: offer the report for the customer. */
-async function offerReport(serverId: string) {
+export async function offerReport(serverId: string) {
   if (await confirmDialog({ title: "sudo senza password revocato", body: "Vuoi preparare il rapporto d'intervento da mandare al cliente? (comandi, approvazioni e riassunto dell'agente)", confirmLabel: "Apri il rapporto" })) openBraveReport(serverId);
 }
 
@@ -236,7 +241,7 @@ function BraveDialog({ conn, onClose }: { conn: ConnectionConfig; onClose: () =>
           <section>
             <h3 className="mb-1 font-semibold">sudo senza password per {user}</h3>
             <p className="mb-2 text-xs text-zinc-500">
-              Vale per Claude Code del Mac, che si avvia dal menu <b>Agente</b> del Terminale: i comandi passano da Skipper e quelli che non sono semplici letture aspettano la tua approvazione.
+              Vale per Claude Code del Mac, che si avvia da qui quando sudo è attivo o dal menu <b>Agente</b> del Terminale: i comandi passano da Skipper e quelli che non sono semplici letture aspettano la tua approvazione.
             </p>
             {loading ? (
               <p className="flex items-center gap-2 text-xs text-zinc-500">
@@ -254,6 +259,17 @@ function BraveDialog({ conn, onClose }: { conn: ConnectionConfig; onClose: () =>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <button className="btn btn-danger" onClick={() => void revoke()} disabled={busy}>
                     {busy ? <Loader2 className="size-4 animate-spin" /> : <OctagonX className="size-4" />} Revoca ora
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      onClose();
+                      void startOnMac(conn, true).catch((e) => notify(`Claude Code del Mac: ${toAppError(e).message}`, "err"));
+                    }}
+                    disabled={busy}
+                    title="Claude Code nel terminale di Questo Mac, collegato al server tramite Skipper"
+                  >
+                    <Bot className="size-4" /> Avvia Claude Code del Mac
                   </button>
                   {[15, 30].map((m) => (
                     <button key={m} className="btn" onClick={() => void extend(m)} disabled={busy} title={`Sposta la scadenza di ${m} minuti (al massimo ${prefs?.maxTotalMinutes ?? 240} minuti in tutto)`}>
@@ -355,8 +371,29 @@ export function BraveBar() {
     <>
       <BravePills />
       <ReportHost />
+      <DialogHost />
     </>
   );
+}
+
+/** The Brave window opened with `openBrave`, outside the terminal: the server's own app path. */
+function DialogHost() {
+  const [conn, setConn] = useState<ConnectionConfig | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      void api.listServers().then(
+        (l) => {
+          const s = l.find((x) => x.id === id);
+          if (s?.ssh) setConn(serverConn(s));
+        },
+        (err) => notify(`Modalità brave: ${toAppError(err).message}`, "err"),
+      );
+    };
+    window.addEventListener("connector:brave-open", on);
+    return () => window.removeEventListener("connector:brave-open", on);
+  }, []);
+  return conn ? <BraveDialog key={conn.id} conn={conn} onClose={() => setConn(null)} /> : null;
 }
 
 function ReportHost() {

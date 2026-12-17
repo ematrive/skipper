@@ -7,7 +7,7 @@ import { splitTools, toolPane } from "../../lib/toolPanes";
 import { fuzzy } from "../../lib/fuzzy";
 import { useAiBlocked } from "../ai/AiButton";
 import { openChat } from "../ai/chatStore";
-import { LifeBuoy, FolderGit2, MessageSquareText, NotebookPen, Newspaper, Cable, Activity, BookOpen, Box, BookmarkCheck, Bot, Clock, Columns2, Database, Diff, Download, Eye, FileCode, FolderOpen, GitCompare, Globe, History, Home, KeyRound, Layers, LayoutDashboard, ListChecks, Play, Plus, RefreshCw, ScrollText, Search, Server, Settings, Sparkles, SquareTerminal, Star, Table2, Webhook, Wrench, Zap, ZoomIn, ZoomOut, Plug, Maximize2 } from "lucide-react";
+import { LifeBuoy, FolderGit2, MessageSquareText, NotebookPen, Newspaper, Cable, Activity, BookOpen, Box, BookmarkCheck, Bot, Clock, Columns2, Database, Diff, Download, Eye, FileCode, FolderOpen, GitCompare, Globe, History, Home, KeyRound, Layers, LayoutDashboard, ListChecks, Play, Plus, RefreshCw, ScrollText, Search, Server, Settings, Sparkles, SquareTerminal, Star, Table2, Webhook, Wrench, Zap, ZoomIn, ZoomOut, Plug, Maximize2, Flame } from "lucide-react";
 import { useSettings } from "../../lib/settings";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { connLabel, mcpServersApi, toolsApi, type ConnectionConfig, type McpSavedCall, type McpServer, type SavedQuery } from "../../lib/api";
@@ -36,6 +36,8 @@ export interface PaletteActions {
   tool: (t: "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "assistance" | "news" | "mcp" | "projects") => void;
   newConnection: () => void;
   newResource: (serverId: string) => void;
+  /** The Brave window of a server, or its form at «Modalità brave» when it isn't enabled. */
+  brave: (serverId: string) => void;
   checkUpdate: () => void;
   checkMonitored: () => void;
   toggleRestore: () => void;
@@ -247,6 +249,7 @@ export function CommandPalette({
     for (const t of splitTools(projectsView)) act(`split-tool-${t.id}`, Columns2, `Affianca ${t.label}`, () => actions.split(toolPane(t.id)), `vista affiancata strumento ${t.words}`);
     if (aiOn) act("ai-ask", Sparkles, "Assistente: chiedi… (⌘J)", () => askClaude(), "assistente ai chat domanda claude code spiega aiuto server guida");
     act("investigation", Bot, current?.serverName ? `Nuova indagine su ${current.serverName}` : "Nuova indagine", () => openInvestigation({ serverId: current?.serverId }), "agente opencode codex segnalazione cliente mail screenshot errore bug");
+    if (current?.ssh && current.serverId) act("brave", Flame, `Modalità brave su ${current.serverName ?? current.name}…`, () => actions.brave(current.serverId), "brave sudo root emergenza password senza claude code");
     act("fleet", Bot, "Agente su tutti i server (Claude Code, sola lettura)", () => void startFleet().catch(() => {}), "claude flotta clienti domande confronta tutti");
     act("home", Home, "Home", () => actions.tool("home"), "inizio avvio recenti preferite ⌘⇧H");
     if (projectsView) act("projects", FolderGit2, "Multitasking", () => actions.tool("projects"), "multitasking progetti clienti core librerie server sviluppo tmux sessioni claude code");
