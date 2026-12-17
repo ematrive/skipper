@@ -4,6 +4,8 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.51.2] - 2026-12-17
+
 ### Corretto
 
 - **Una sola icona nel Dock dopo l'aggiornamento**: dopo «Installa e riavvia» (e dopo il ripristino di un backup) Skipper si riapriva in una seconda icona, mentre quella fissata nel Dock restava spenta. Ora si riapre nella sua icona. La correzione vale dal prossimo aggiornamento in poi: quello che la installa può duplicarla ancora una volta.
