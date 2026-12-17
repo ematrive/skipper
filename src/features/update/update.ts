@@ -40,8 +40,14 @@ export const updateApi = {
   check: async (): Promise<UpdateCheck> => {
     const current = await getVersion();
     const u = await check();
-    if (u?.version !== found?.version) downloaded = null;
-    found = u;
+    // Same version: the one already found keeps its downloaded bytes (a new Update has none,
+    // and installing it fails with «Update.install called before Update.download»).
+    if (u && found && u.version === found.version) void u.close().catch(() => {});
+    else {
+      void found?.close().catch(() => {});
+      found = u;
+      downloaded = null;
+    }
     if (!u) return { current, latest: null, available: false };
     const date = (u.date ?? "").slice(0, 10);
     return { current, available: true, latest: { version: u.version, size: 0, date, notes: [{ version: u.version, date, body: u.body ?? "" }] } };
@@ -64,7 +70,14 @@ export const updateApi = {
   /** Replaces the app with the downloaded version and starts it again. */
   installAndRestart: async () => {
     if (!found || downloaded !== found.version) throw new Error("aggiornamento non ancora scaricato");
-    await found.install();
+    try {
+      await found.install();
+    } catch (e) {
+      // Its bytes are gone: downloaded again (the signature is checked again too), then installed.
+      if (!String(e).includes("before Update.download")) throw e;
+      await found.download();
+      await found.install();
+    }
     // Not plugin-process' relaunch: on macOS it duplicated the Dock icon (src-tauri/src/relaunch.rs).
     await invoke("app_relaunch");
   },
