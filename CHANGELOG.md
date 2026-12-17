@@ -4,6 +4,8 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.52.1] - 2026-12-17
+
 ### Corretto
 
 - **Mai due Skipper aperti dopo l'aggiornamento**: dopo «Installa e riavvia» poteva capitare di ritrovarsi con due icone nel Dock, entrambe aperte. Ora Skipper si riapre solo quando la versione vecchia è chiusa davvero, e la chiude lui se resta bloccata. Ogni riavvio lascia una breve traccia in `~/Library/Logs/it.sintattica.connector/riavvio.log`: se le icone tornano due, quel file dice perché. Anche questa correzione vale dal prossimo aggiornamento in poi.
