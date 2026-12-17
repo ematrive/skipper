@@ -4,6 +4,8 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.52.0] - 2026-12-17
+
 ### Aggiunto
 
 - **Modalità brave senza aprire il Terminale**: la finestra Brave si apre anche col tasto destro sul server nella barra laterale, dal riquadro **Brave** nella Panoramica, da ⌘K («Modalità brave su …») e con un clic sulla fiammella rossa. Con sudo già acceso, il tasto destro mostra fino a che ora e permette di revocarlo, prolungarlo, avviare Claude Code del Mac o aprire il rapporto d'intervento senza aprire nulla. Dove la modalità non è abilitata, la voce apre il modulo del server sulla casella **Modalità brave**.
