@@ -7,6 +7,7 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 ### Corretto
 
 - **«Update.install called before Update.download»**: con l'aggiornamento già scaricato in sottofondo, la ricerca automatica successiva ne prendeva una copia senza il file scaricato, e «Installa e riavvia» falliva con questo errore. Ora resta quella scaricata e, se il file manca comunque, Skipper lo riscarica e installa.
+- **Traccia del riavvio tolta**: la doppia icona nel Dock non si è più vista, quindi `riavvio.log` non serve più. Skipper lo cancella all'avvio.
 
 ## [1.52.1] - 2026-12-17
 

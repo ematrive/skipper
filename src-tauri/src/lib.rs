@@ -96,8 +96,8 @@ pub fn run() {
             let db_path = data_dir.join("connector.db");
             let store = tauri::async_runtime::block_on(Store::open(&db_path))?;
             tauri::async_runtime::block_on(diaglog::start(app.handle(), &store));
-            // Right after «Installa e riavvia»: this instance goes into the restart's trace (relaunch.rs).
-            relaunch::note_started(app.handle());
+            // The restart trace of 1.52.1, no longer written (relaunch.rs).
+            relaunch::remove_old_trace(app.handle());
             if let Err(e) = tauri::async_runtime::block_on(migrate::run(&store, &db_path)) {
                 // Nothing was committed: the old connections stay as they are and it runs again at the next start.
                 log::error!("migrazione ai server non riuscita: {e:#}");
