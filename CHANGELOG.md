@@ -4,6 +4,8 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.52.2] - 2026-12-17
+
 ### Corretto
 
 - **«Update.install called before Update.download»**: con l'aggiornamento già scaricato in sottofondo, la ricerca automatica successiva ne prendeva una copia senza il file scaricato, e «Installa e riavvia» falliva con questo errore. Ora resta quella scaricata e, se il file manca comunque, Skipper lo riscarica e installa.
