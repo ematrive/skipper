@@ -2,7 +2,7 @@
   "name": "skipper",
   "private": true,
   "license": "MIT",
-  "version": "1.52.2",
+  "version": "1.53.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

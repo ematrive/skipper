@@ -4,6 +4,8 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.53.0] - 2026-12-21
+
 ### Modificato
 
 - **Token dedicato per le API di provisioning**: le procedure che chiamano l'API di SinLog (Macchina, Pilot e quelle con `[api]` predefinita) usano `AUTH_PROVISIONING_API_TOKEN` del `.env` e, se manca o è vuoto, `AUTH_INTERNAL_API_TOKEN` come prima. Così funzionano sia con i core nuovi, dove il token dedicato sostituisce quello interno, sia con i vecchi.
