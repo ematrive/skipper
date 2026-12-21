@@ -4,6 +4,11 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+### Modificato
+
+- **PIN nascosto e di almeno 6 cifre in «Nuovo utente»**: il core di SinLog con lo skeleton 3.0 vuole PIN di almeno 6 cifre e non li tiene più in chiaro. Nella procedura il PIN diventa un segreto: nascosto nello storico, nel rapporto e nel registro produzione, e Claude Code non può indicarlo. Skipper controlla il formato prima di partire.
+- **Segreti scritti a mano con `pattern` e `max`**: nelle procedure un parametro `password` scritto nel modulo rispetta il formato richiesto, e il messaggio d'errore riporta l'aiuto del campo.
+
 ## [1.53.0] - 2026-12-21
 
 ### Modificato

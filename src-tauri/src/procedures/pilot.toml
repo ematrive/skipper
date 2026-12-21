@@ -1,6 +1,6 @@
 format = 2
 id = "app-utente-nuovo"
-version = "2.0.0"
+version = "2.1.0"
 title = "Nuovo utente dell'app"
 description = """
 Crea un utente nell'app con i suoi profili e le sezioni, con una password generata da Skipper,
@@ -61,8 +61,10 @@ max = 30
 [[params]]
 name = "pin"
 label = "PIN"
+type = "password"            # mai in chiaro: nascosto nello storico e nel registro
 required = false
-max = 30
+pattern = "[0-9]{6,}"
+help = "Almeno 6 cifre, solo numeri; facoltativo."
 
 [[params]]
 name = "operatore_generico"

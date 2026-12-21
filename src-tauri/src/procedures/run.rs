@@ -15,7 +15,7 @@ use serde_json::{json, Map, Value};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use super::format::{Capture, ParamType, Procedure, Production, Step, StepKind};
+use super::format::{Capture, Param, ParamType, Procedure, Production, Step, StepKind};
 use super::redact::Redactor;
 use super::template::{self, item_text, lookup, Missing, Mode};
 use crate::error::AppError;
@@ -515,6 +515,26 @@ fn email_ok(s: &str) -> bool {
 
 /// Checks the values typed in the dialog against the params (and the sources' lists), fills
 /// defaults and generates the passwords. Returns the values and the secrets.
+/// `max` and `pattern` of a typed value; the message of a wrong format carries the param's help.
+fn check_text(x: &Param, s: &str) -> Result<()> {
+    let label = x.label();
+    if let Some(m) = x.max
+        && s.chars().count() > m
+    {
+        bail!("{label}: al massimo {m} caratteri");
+    }
+    if let Some(re) = &x.pattern {
+        let re = regex::Regex::new(&format!("^(?:{re})$"))?;
+        if !re.is_match(s) {
+            if x.help.is_empty() {
+                bail!("{label}: formato non valido");
+            }
+            bail!("{label}: formato non valido ({})", x.help.trim_end_matches('.'));
+        }
+    }
+    Ok(())
+}
+
 pub fn check_values(p: &Procedure, input: &Map<String, Value>, ctx: &Value) -> Result<(Map<String, Value>, Vec<String>)> {
     let mut out = Map::new();
     let mut secrets = Vec::new();
@@ -527,7 +547,11 @@ pub fn check_values(p: &Procedure, input: &Map<String, Value>, ctx: &Value) -> R
                 let typed = raw.and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let pw = match (&x.generate, typed.is_empty()) {
                     (Some(g), true) => generate_password(g.length, g.symbols)?,
-                    (_, false) => typed,
+                    (_, false) => {
+                        // Typed by hand (a PIN): the same limits as a text.
+                        check_text(x, &typed)?;
+                        typed
+                    }
                     (None, true) if x.required => bail!("{label}: obbligatoria"),
                     (None, true) => String::new(),
                 };
@@ -586,11 +610,7 @@ pub fn check_values(p: &Procedure, input: &Map<String, Value>, ctx: &Value) -> R
                         bail!("{label}: obbligatorio");
                     }
                 } else {
-                    if let Some(m) = x.max
-                        && s.chars().count() > m
-                    {
-                        bail!("{label}: al massimo {m} caratteri");
-                    }
+                    check_text(x, &s)?;
                     if x.kind == ParamType::Email && !email_ok(&s) {
                         bail!("{label}: indirizzo email non valido");
                     }
@@ -598,12 +618,6 @@ pub fn check_values(p: &Procedure, input: &Map<String, Value>, ctx: &Value) -> R
                         let allowed = if x.options.is_empty() { choice_values(x.source.as_deref().and_then(|src| lookup(ctx, src)), x.choice_value.as_deref()) } else { x.options.clone() };
                         if !allowed.contains(&s) {
                             bail!("{label}: «{s}» non è tra le scelte");
-                        }
-                    }
-                    if let Some(re) = &x.pattern {
-                        let re = regex::Regex::new(&format!("^(?:{re})$"))?;
-                        if !re.is_match(&s) {
-                            bail!("{label}: formato non valido");
                         }
                     }
                 }
@@ -1324,6 +1338,18 @@ mod tests {
         let mut wrong = input.clone();
         wrong.insert("email".into(), json!("no"));
         assert!(check_values(&p, &wrong, &ctx).is_err());
+
+        // The PIN: at least 6 digits, a secret (masked everywhere), optional.
+        let mut pin = input.clone();
+        pin.insert("pin".into(), json!("1234"));
+        let e = check_values(&p, &pin, &ctx).unwrap_err().to_string();
+        assert!(e.contains("PIN: formato non valido (Almeno 6 cifre"), "{e}");
+        pin.insert("pin".into(), json!("12345a"));
+        assert!(check_values(&p, &pin, &ctx).is_err());
+        pin.insert("pin".into(), json!("123456"));
+        let (vals, secrets) = check_values(&p, &pin, &ctx).unwrap();
+        assert_eq!(vals["pin"], "123456");
+        assert!(secrets.contains(&"123456".to_string()) && secrets.len() == 2);
     }
 
     #[test]
