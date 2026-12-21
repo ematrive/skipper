@@ -42,7 +42,7 @@
 //! format = 2
 //! [api]                 # optional: these are the defaults
 //! base = "{{env.APP_URL}}"
-//! token = "{{env.AUTH_INTERNAL_API_TOKEN}}"
+//! token = "{{env.AUTH_PROVISIONING_API_TOKEN|or:env.AUTH_INTERNAL_API_TOKEN}}"
 //!
 //! [[sources]]
 //! id = "env"
@@ -159,7 +159,9 @@ fn default_base() -> String {
     "{{env.APP_URL}}".into()
 }
 fn default_token() -> String {
-    "{{env.AUTH_INTERNAL_API_TOKEN}}".into()
+    // The core's rule (InternalTokenAuth::expectedToken in sinlog-v6/core): the dedicated token when
+    // it is set, else the internal one (old cores, or new ones not configured yet).
+    "{{env.AUTH_PROVISIONING_API_TOKEN|or:env.AUTH_INTERNAL_API_TOKEN}}".into()
 }
 
 /// The SinLog API of the server: called through the SSH tunnel (from the server itself).
@@ -776,6 +778,8 @@ mod tests {
         let e = parse(&api("[[steps]]\nkind = \"api\"\nmethod = \"GET\"\npath = \"/u/{{pw}}\"\n")).unwrap_err().to_string();
         assert!(e.contains("segreto «pw»"), "{e}");
         let e = parse(&api("[[steps]]\ncommand = \"echo {{env.AUTH_INTERNAL_API_TOKEN}}\"\n")).unwrap_err().to_string();
+        assert!(e.contains("env.AUTH_INTERNAL_API_TOKEN"), "{e}");
+        let e = parse(&api("[[steps]]\ncommand = \"echo {{env.APP_URL|or:env.AUTH_INTERNAL_API_TOKEN}}\"\n")).unwrap_err().to_string();
         assert!(e.contains("env.AUTH_INTERNAL_API_TOKEN"), "{e}");
         assert!(parse(&api("[[steps]]\ncommand = \"echo {{env.APP_URL}}\"\n")).is_ok());
         assert!(parse(&api("[[steps]]\ncommand = \"echo {{env|json}}\"\n")).is_err());

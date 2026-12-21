@@ -84,7 +84,7 @@ id = "meta"
 title = "Opzioni dell'app (API)"
 kind = "api"
 path = "/api/provisioning/v1/meta"
-fail_message = "L'API di provisioning non risponde: serve la versione 2 o successiva e API_TOKEN nel .env."
+fail_message = "L'API di provisioning non risponde: serve la versione 2 o successiva e AUTH_PROVISIONING_API_TOKEN (o, con i core vecchi, AUTH_INTERNAL_API_TOKEN) nel .env."
 
 [[sources]]
 id = "tipi"

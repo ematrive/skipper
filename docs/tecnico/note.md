@@ -22,6 +22,8 @@ Perché alcune cose sono fatte così, cosa ha già fatto perdere tempo e quali l
 
 ### Segreti
 
+**Token delle API di provisioning con ripiego** (`format::default_token`): `{{env.AUTH_PROVISIONING_API_TOKEN|or:env.AUTH_INTERNAL_API_TOKEN}}`, la stessa regola di `InternalTokenAuth::expectedToken` nel core (sinlog-v6): il token dedicato se c'è, altrimenti quello interno. Se il core cambia la regola, va cambiato anche qui.
+
 **Segreti in http verso un peer NetBird** (`api/strict.rs`, `netbird_ip`). Dashboard e chat li mandano in http solo se il nome si risolve nell'IP di un peer elencato da `netbird status`, con il client connesso, e la connessione viene fissata a quell'IP (`ApiRequest.pin_ip`, niente seconda risoluzione). Il solo intervallo 100.64.0.0/10 non basta: è anche il CGNAT dei provider, che con NetBird spento porterebbe la chiave su Internet.
 
 **Cassaforte invece di un elemento del Portachiavi per ogni segreto** (3015394, `vault.rs`). Senza Team ID Apple, «Consenti sempre» vale per una sola build, quindi dopo ogni aggiornamento macOS richiederebbe ogni password; con la cassaforte la richiesta è una sola. È stato provato che un certificato self-signed non basta.

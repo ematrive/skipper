@@ -10,7 +10,9 @@
 //!   folded, only letters, digits, `.`, `-`, `_`), `default:X`, `join:SEP`, `json`, and
 //!   `arg:--name=`: `--name=<value>` as one word, nothing when the value is empty (a list:
 //!   one word per item; a yes/no: `--name` when yes), `url` (escaped for a URL path or query),
-//!   `pairs:code,sections` (a `multi` value as `[{"code": …, "sections": […]}]`, for a JSON body).
+//!   `pairs:code,sections` (a `multi` value as `[{"code": …, "sections": […]}]`, for a JSON body),
+//!   `or:other.path` (the value at `other.path` when this one is absent or empty; resolved before
+//!   the other filters, e.g. `{{env.A|or:env.B|trim}}`).
 //! - In a JSON body (`render_value`) a string that is a single `{{…}}` keeps the value's type.
 use anyhow::{bail, Result};
 use serde_json::Value;
@@ -51,8 +53,7 @@ fn parse(tpl: &str) -> Result<Vec<Result<&str, Expr<'_>>>> {
         let path = parts.next().unwrap_or("").trim();
         // Only `{{name}}` / `{{a.b|filter}}` is a placeholder: anything else (`{{.Names}}`,
         // `{{json .}}` of docker --format) stays as it is, like in the old Runbook.
-        let ident = |s: &str| s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-        if path.is_empty() || !path.split('.').enumerate().all(|(k, s)| if k == 0 { ident(s) } else { !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') }) {
+        if !is_path(path) {
             from = start + 2;
             continue;
         }
@@ -66,8 +67,12 @@ fn parse(tpl: &str) -> Result<Vec<Result<&str, Expr<'_>>>> {
             if !FILTERS.contains(&name) {
                 bail!("filtro sconosciuto «{name}» in {{{{{inner}}}}}");
             }
-            if matches!(name, "default" | "join" | "arg" | "pairs") && arg.is_none() {
+            if matches!(name, "default" | "join" | "arg" | "pairs" | "or") && arg.is_none() {
                 bail!("il filtro «{name}» vuole un argomento ({name}:…)");
+            }
+            let arg = if name == "or" { arg.map(str::trim) } else { arg };
+            if name == "or" && !arg.is_some_and(is_path) {
+                bail!("il filtro «or» vuole un nome di valore (or:env.CHIAVE) in {{{{{inner}}}}}");
             }
             filters.push((name, arg));
         }
@@ -79,11 +84,35 @@ fn parse(tpl: &str) -> Result<Vec<Result<&str, Expr<'_>>>> {
     Ok(out)
 }
 
-const FILTERS: &[&str] = &["lower", "upper", "trim", "first", "nospace", "ascii", "default", "join", "json", "arg", "url", "pairs"];
+const FILTERS: &[&str] = &["lower", "upper", "trim", "first", "nospace", "ascii", "default", "join", "json", "arg", "url", "pairs", "or"];
+
+/// `name` or `a.b.0.c`: what may stand between `{{ }}` (and after `or:`).
+fn is_path(path: &str) -> bool {
+    let ident = |s: &str| s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    !path.is_empty() && path.split('.').enumerate().all(|(k, s)| if k == 0 { ident(s) } else { !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') })
+}
+
+/// The value of an expression before its filters: its path, or — when that is absent or empty —
+/// the path of the first `or:` that has a value.
+fn resolve<'a>(e: &Expr, ctx: &'a Value) -> Option<&'a Value> {
+    let mut found = lookup(ctx, e.path).filter(|v| !v.is_null());
+    for (_, alt) in e.filters.iter().filter(|(n, _)| *n == "or") {
+        if found.is_none_or(empty)
+            && let Some(v) = alt.and_then(|a| lookup(ctx, a)).filter(|v| !v.is_null())
+        {
+            found = Some(v);
+        }
+    }
+    found
+}
 
 /// The paths a template reads.
 pub fn refs(tpl: &str) -> Result<Vec<String>> {
-    Ok(parse(tpl)?.into_iter().filter_map(|p| p.err().map(|e| e.path.to_string())).collect())
+    Ok(parse(tpl)?
+        .into_iter()
+        .filter_map(|p| p.err())
+        .flat_map(|e| std::iter::once(e.path.to_string()).chain(e.filters.iter().filter(|(n, _)| *n == "or").filter_map(|(_, a)| a.map(String::from))).collect::<Vec<_>>())
+        .collect())
 }
 
 /// The value at `path` (`a.b.0.c`).
@@ -276,7 +305,7 @@ fn render_string(tpl: &str, ctx: &Value, missing: Missing) -> Result<Value> {
         return Ok(Value::String(render(tpl, ctx, Mode::Raw, missing)?));
     }
     let Err(e) = &parts[1] else { unreachable!() };
-    let found = lookup(ctx, e.path).filter(|v| !v.is_null());
+    let found = resolve(e, ctx);
     let val = match found {
         Some(v) => to_val(v),
         None if e.filters.iter().any(|(n, _)| *n == "default" || *n == "pairs") => Val::Text(String::new()),
@@ -328,7 +357,7 @@ pub fn render(tpl: &str, ctx: &Value, mode: Mode, missing: Missing) -> Result<St
         match part {
             Ok(text) => out.push_str(text),
             Err(e) => {
-                let found = lookup(ctx, e.path).filter(|v| !v.is_null());
+                let found = resolve(&e, ctx);
                 let val = match found {
                     Some(v) => to_val(v),
                     None if e.filters.iter().any(|(n, _)| *n == "default" || *n == "arg") => Val::Text(String::new()),
@@ -426,5 +455,24 @@ mod tests {
         assert_eq!(refs("a {{b.c|lower}} {{d}}").unwrap(), vec!["b.c", "d"]);
         // A value is never rendered again: a «{{» inside it stays as it is.
         assert_eq!(render("{{v}}", &json!({"v": "{{email}}"}), Mode::Raw, Missing::Error).unwrap(), "{{email}}");
+    }
+
+    #[test]
+    fn or_filter() {
+        let c = ctx();
+        let r = |t: &str, m| render(t, &c, Mode::Raw, m);
+        assert_eq!(r("{{email|or:nome}}", Missing::Error).unwrap(), "z@x.it");
+        assert_eq!(r("{{vuoto|or:email}}", Missing::Error).unwrap(), "z@x.it");
+        assert_eq!(r("{{manca|or:email|upper}}", Missing::Error).unwrap(), "Z@X.IT");
+        assert_eq!(r("{{manca|or:altro|or:options.auth_mode}}", Missing::Error).unwrap(), "standalone");
+        // Both empty: the empty value; both absent: missing.
+        assert_eq!(r("[{{vuoto|or:manca}}]", Missing::Error).unwrap(), "[]");
+        assert!(r("{{manca|or:altro}}", Missing::Error).unwrap_err().to_string().contains("manca"));
+        assert_eq!(r("{{manca|or:altro}}", Missing::Placeholder).unwrap(), "‹manca›");
+        assert_eq!(r("{{manca|or:altro|default:x}}", Missing::Error).unwrap(), "x");
+        assert_eq!(render_value(&json!({"a": "{{manca|or:flag}}"}), &c, Missing::Error).unwrap(), json!({"a": true}));
+        assert!(r("{{email|or}}", Missing::Error).is_err());
+        assert!(r("{{email|or:a b}}", Missing::Error).is_err());
+        assert_eq!(refs("{{env.A|or:env.B|trim}} {{d}}").unwrap(), vec!["env.A", "env.B", "d"]);
     }
 }

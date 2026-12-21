@@ -336,7 +336,7 @@ pub async fn api_call(state: &AppState, p: &Procedure, t: &Target, ctx: &mut Val
     let base = api_base(p, ctx)?;
     let token = template::render(&p.api_config().token, ctx, Mode::Raw, Missing::Error).map_err(|e| anyhow!("token dell'API: {e:#}"))?;
     if token.trim().is_empty() {
-        bail!("token dell'API vuoto (AUTH_INTERNAL_API_TOKEN nel .env?)");
+        bail!("token dell'API vuoto (AUTH_PROVISIONING_API_TOKEN o AUTH_INTERNAL_API_TOKEN nel .env?)");
     }
     let url = format!("{base}{path}");
     let mut req = ApiRequest {
@@ -1241,6 +1241,22 @@ async fn save(state: &AppState, run_id: &str, m: &RunMem, server: &str, producti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provisioning_token_falls_back_to_internal() {
+        let p = super::super::format::parse(super::super::format::tests_pilot()).unwrap();
+        let tok = |env: Value| {
+            let ctx = json!({ "env": env });
+            let t = template::render(&p.api_config().token, &ctx, Mode::Raw, Missing::Error).unwrap_or_default();
+            assert!(t.is_empty() || source_secrets(&p, &ctx).contains(&t));
+            t
+        };
+        assert_eq!(tok(json!({"AUTH_INTERNAL_API_TOKEN": "int"})), "int");
+        assert_eq!(tok(json!({"AUTH_PROVISIONING_API_TOKEN": "prov"})), "prov");
+        assert_eq!(tok(json!({"AUTH_INTERNAL_API_TOKEN": "int", "AUTH_PROVISIONING_API_TOKEN": "prov"})), "prov");
+        assert_eq!(tok(json!({"AUTH_INTERNAL_API_TOKEN": "int", "AUTH_PROVISIONING_API_TOKEN": ""})), "int");
+        assert_eq!(tok(json!({"APP_URL": "https://x"})), "");
+    }
 
     #[test]
     fn passwords() {
