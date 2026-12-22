@@ -62,6 +62,8 @@ Il terminale funziona come quello del Mac, con i colori e i menu delle console (
 - <kbd>⌘</kbd> <kbd>K</kbd> pulisce;
 - <kbd>⌘</kbd> <kbd>+</kbd> e <kbd>⌘</kbd> <kbd>−</kbd> ingrandiscono e rimpiccioliscono.
 
+**Console di un PC Linux** (una APU, un server senza video). Se all'avvio compare la stessa scritta ripetuta, come `Ubuntu 16.04. . . .`, la porta funziona: è la schermata di avvio animata di Linux, che su una seriale non riesce a ridisegnarsi al suo posto. Premi Invio per vedere se c'è già il login, oppure Esc per i messaggi di avvio. Per toglierla, nella configurazione di GRUB del dispositivo (`/etc/default/grub`, poi `sudo update-grub`) leva `quiet splash` e aggiungi `console=ttyS0,115200n8`, con la velocità scelta in Skipper.
+
 ## Messaggi
 
 **Messaggi** elenca quello che passa, uno per riga, con l'ora al millesimo di secondo. I messaggi ricevuti hanno ←, quelli inviati → su fondo azzurro.
