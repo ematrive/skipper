@@ -4,6 +4,8 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+## [1.53.1] - 2026-12-24
+
 ### Aggiunto
 
 - **Avvia agente dal tasto destro sul server**: nella barra laterale, sopra «Modalità brave…», la voce **Avvia agente** apre l'elenco (Claude Code del Mac, OpenCode, Codex e Claude Code sul server, Nuova indagine) senza passare dal Terminale. Se l'accesso degli agenti è spento, apre il modulo del server sulla casella da attivare.
