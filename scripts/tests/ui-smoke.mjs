@@ -1191,11 +1191,12 @@ await step("Accesso da Claude Code: risponde su terminali, Testi e cosa è apert
   const ctx = await ask("current_context");
   if (!Array.isArray(ctx.open) || !ctx.open.length) throw new Error("current_context: " + JSON.stringify(ctx).slice(0, 300));
 });
-await step("Avvia agente dal tasto destro sul server: OpenCode in un terminale nuovo", async () => {
+await step("Avvia agente dal tasto destro sul server: Codex in un terminale nuovo", async () => {
+  // Not OpenCode: the fake backend then sends a proposal, whose dialog would cover the next steps.
   await p.locator("aside").getByText("demo produzione", { exact: true }).first().click({ button: "right" });
   await p.getByRole("menuitem", { name: "Avvia agente" }).hover();
-  for (const n of ["Claude Code del Mac", "Codex", "Nuova indagine…"]) await p.getByRole("menuitem", { name: n }).waitFor({ timeout: 3000 });
-  await p.getByRole("menuitem", { name: "OpenCode" }).click();
+  for (const n of ["Claude Code del Mac", "OpenCode", "Nuova indagine…"]) await p.getByRole("menuitem", { name: n }).waitFor({ timeout: 3000 });
+  await p.getByRole("menuitem", { name: "Codex" }).click();
   await p.getByRole("button", { name: "Avvia l'agente" }).click({ timeout: 5000 });
   // The Terminale of a production server may ask too.
   const tab = p.getByText("agente - demo produzione", { exact: true }).first();
