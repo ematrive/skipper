@@ -27,8 +27,8 @@ interface Props {
   onCancel: () => void;
   /** «Duplica»: id of the original server, whose SSH secret is reused. */
   copyFrom?: string;
-  /** Opened to switch something on: «brave» scrolls to Modalità brave and highlights it. */
-  focus?: "brave";
+  /** Opened to switch something on: «brave» scrolls to Modalità brave, «agents» to Accesso degli agenti, and highlights it. */
+  focus?: "brave" | "agents";
 }
 
 const NEW_SSH = { host: "", port: 22, user: "", auth: { type: "agent" } as SshAuth };
@@ -44,10 +44,11 @@ export function ServerForm({ initial, groups, resources, onSaved, onDeleted, onC
   const [test, setTest] = useState<{ ok: true; r: TestResult } | { ok: false; msg: string; save?: boolean } | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const braveRef = useRef<HTMLLabelElement>(null);
+  const agentsRef = useRef<HTMLLabelElement>(null);
   const [flash, setFlash] = useState(false);
   useEffect(() => {
-    if (focus !== "brave") return;
-    braveRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!focus) return;
+    (focus === "brave" ? braveRef : agentsRef).current?.scrollIntoView({ behavior: "smooth", block: "center" });
     setFlash(true);
     const t = window.setTimeout(() => setFlash(false), 2500);
     return () => window.clearTimeout(t);
@@ -387,7 +388,7 @@ export function ServerForm({ initial, groups, resources, onSaved, onDeleted, onC
 
             <Section icon={Bot} title="Agenti" hint={s.ssh ? undefined : "serve un server remoto"}>
               <div className="grid grid-cols-6 gap-3">
-                <label className={`col-span-6 flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 ${s.agents ? "border-violet-400 bg-violet-50 dark:border-violet-800 dark:bg-violet-950/40" : "border-zinc-200 dark:border-zinc-800"} ${s.ssh ? "" : "opacity-60"}`}>
+                <label ref={agentsRef} className={`col-span-6 flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 transition-shadow ${flash && focus === "agents" ? "ring-2 ring-violet-500 ring-offset-2 dark:ring-offset-zinc-900" : ""} ${s.agents ? "border-violet-400 bg-violet-50 dark:border-violet-800 dark:bg-violet-950/40" : "border-zinc-200 dark:border-zinc-800"} ${s.ssh ? "" : "opacity-60"}`}>
                   <input type="checkbox" className="mt-0.5" checked={!!s.agents} disabled={!s.ssh} onChange={(e) => set("agents", e.target.checked)} />
                   <span>
                     <span className={`flex items-center gap-1.5 font-semibold ${s.agents ? "text-violet-700 dark:text-violet-400" : ""}`}>
@@ -416,7 +417,7 @@ export function ServerForm({ initial, groups, resources, onSaved, onDeleted, onC
                     </span>
                   </div>
                 )}
-                <label ref={braveRef} className={`col-span-6 flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 transition-shadow ${flash ? "ring-2 ring-red-500 ring-offset-2 dark:ring-offset-zinc-900" : ""} ${s.brave ? "border-red-500 bg-red-50 dark:border-red-800 dark:bg-red-950/40" : "border-zinc-200 dark:border-zinc-800"} ${s.ssh && s.agents ? "" : "opacity-60"}`}>
+                <label ref={braveRef} className={`col-span-6 flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 transition-shadow ${flash && focus === "brave" ? "ring-2 ring-red-500 ring-offset-2 dark:ring-offset-zinc-900" : ""} ${s.brave ? "border-red-500 bg-red-50 dark:border-red-800 dark:bg-red-950/40" : "border-zinc-200 dark:border-zinc-800"} ${s.ssh && s.agents ? "" : "opacity-60"}`}>
                   <input type="checkbox" className="mt-0.5" checked={!!s.brave} disabled={!s.ssh || (!s.agents && !s.brave)} onChange={(e) => set("brave", e.target.checked)} />
                   <span>
                     <span className={`flex items-center gap-1.5 font-semibold ${s.brave ? "text-red-700 dark:text-red-400" : ""}`}>

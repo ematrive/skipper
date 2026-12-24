@@ -139,6 +139,7 @@ Perché alcune cose sono fatte così, cosa ha già fatto perdere tempo e quali l
 - **File sul Desktop del PC**: RDP non spinge file in una cartella, il PC li prende solo incollando; Skipper manda Win+R, `shell:Desktop` in caratteri Unicode (indipendenti dal layout del PC) e Ctrl+V (`toDesktop`), e avvisa se il PC non chiede i file entro qualche secondo. Quando sono arrivati chiude la finestra con Ctrl+W (`closeDesktop`), ma non se l'utente ha toccato tastiera o mouse nel frattempo.
 - **Cursore RDP**: WKWebView scarta `cursor:url(...)` se l'immagine o il punto attivo non vanno bene (`features/desktop/remoteCursor.ts`, bdfd854).
 - **Allegati** che WebKit sa mostrare si aprivano in modo invisibile invece di scaricarsi: risolto con wry 0.57.3 (d72082a).
+- **Il documento non scorre mai** (classe `app-window` su `<html>`, messa da `main.tsx`; regola in `index.css`): scorrono solo i riquadri. Senza, a un utente con un mouse wireless la rotella a fine corsa trascinava in alto tutta l'interfaccia, con una banda scura sotto. Il documento non era più alto della finestra (misurato in Chromium), quindi la causa probabile è l'elastico di WebKit, non riprodotto qui. Il pannello della barra dei menu è escluso: se è più alto dello schermo scorre col documento.
 
 ### AppKit e barra dei menu
 

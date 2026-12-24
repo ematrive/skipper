@@ -18,6 +18,8 @@ const isPanel = (() => {
     return false;
   }
 })();
+// The document of a window never scrolls (index.css); the panel's does, when it is taller than the screen.
+if (!isPanel) document.documentElement.classList.add("app-window");
 const Root = isPanel ? lazy(() => import("./features/menubar/PanelRoot").then((m) => ({ default: m.PanelRoot }))) : lazy(() => import("./App"));
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

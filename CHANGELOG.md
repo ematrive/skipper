@@ -4,10 +4,18 @@ Tutte le modifiche rilevanti di Skipper (fino alla 1.26 Connector) sono raccolte
 
 ## [Non rilasciato]
 
+### Aggiunto
+
+- **Avvia agente dal tasto destro sul server**: nella barra laterale, sopra «Modalità brave…», la voce **Avvia agente** apre l'elenco (Claude Code del Mac, OpenCode, Codex e Claude Code sul server, Nuova indagine) senza passare dal Terminale. Se l'accesso degli agenti è spento, apre il modulo del server sulla casella da attivare.
+
 ### Modificato
 
 - **PIN nascosto e di almeno 6 cifre in «Nuovo utente»**: il core di SinLog con lo skeleton 3.0 vuole PIN di almeno 6 cifre e non li tiene più in chiaro. Nella procedura il PIN diventa un segreto: nascosto nello storico, nel rapporto e nel registro produzione, e Claude Code non può indicarlo. Skipper controlla il formato prima di partire.
 - **Segreti scritti a mano con `pattern` e `max`**: nelle procedure un parametro `password` scritto nel modulo rispetta il formato richiesto, e il messaggio d'errore riporta l'aiuto del campo.
+
+### Corretto
+
+- **Pagina che scivolava verso l'alto con la rotella**: con alcuni mouse, continuando a scorrere a fine corsa, tutta l'interfaccia poteva salire e lasciare una banda scura sotto. Ora scorrono solo i riquadri, mai la finestra intera.
 
 ## [1.53.0] - 2026-12-21
 

@@ -61,6 +61,29 @@ await step("Modalità brave dal tasto destro sul server: non abilitata, apre il 
   await p.locator("label:visible", { hasText: "Modalità brave: sudo senza password a tempo" }).first().waitFor({ timeout: 5000 });
   await p.getByRole("button", { name: "Annulla", exact: true }).first().click();
 });
+await step("Avvia agente dal tasto destro sul server: accesso spento, apre il modulo sulla casella", async () => {
+  await p.getByText("File server demo", { exact: true }).first().click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Avvia agente…" }).click();
+  await p.locator("label.ring-violet-500:visible", { hasText: "Accesso degli agenti, in sola lettura" }).waitFor({ timeout: 5000 });
+  await p.getByRole("button", { name: "Annulla", exact: true }).first().click();
+});
+await step("il documento non scorre: rotella a fine corsa nella Guida", async () => {
+  await p.getByRole("button", { name: "Guida" }).first().click();
+  await p.waitForTimeout(500);
+  await p.mouse.move(900, 500);
+  for (let i = 0; i < 20; i++) await p.mouse.wheel(0, 5000);
+  const r = await p.evaluate(() => {
+    // Even with something sticking out of the window.
+    const tall = document.body.appendChild(document.createElement("div"));
+    tall.style.height = "300px";
+    const cs = [document.documentElement, document.body].map((e) => `${getComputedStyle(e).overflowY} ${getComputedStyle(e).overscrollBehaviorY}`);
+    return { cs, y: scrollY, top: document.getElementById("root").getBoundingClientRect().top };
+  });
+  await p.mouse.wheel(0, 5000);
+  await p.waitForTimeout(200);
+  const y = await p.evaluate(() => (document.body.lastElementChild.remove(), scrollY));
+  if (r.y || y || r.top || r.cs.some((c) => c !== "hidden none")) throw new Error(JSON.stringify({ ...r, y }));
+});
 await step("conferma di produzione su una query distruttiva", async () => {
   await p.getByText("Demo MySQL").first().click();
   await p.waitForTimeout(800);
@@ -1167,6 +1190,20 @@ await step("Accesso da Claude Code: risponde su terminali, Testi e cosa è apert
   if (!(await ask("text_read", { id: t.id })).text?.includes("stato = 'errore'")) throw new Error("text_read");
   const ctx = await ask("current_context");
   if (!Array.isArray(ctx.open) || !ctx.open.length) throw new Error("current_context: " + JSON.stringify(ctx).slice(0, 300));
+});
+await step("Avvia agente dal tasto destro sul server: OpenCode in un terminale nuovo", async () => {
+  await p.locator("aside").getByText("demo produzione", { exact: true }).first().click({ button: "right" });
+  await p.getByRole("menuitem", { name: "Avvia agente" }).hover();
+  for (const n of ["Claude Code del Mac", "Codex", "Nuova indagine…"]) await p.getByRole("menuitem", { name: n }).waitFor({ timeout: 3000 });
+  await p.getByRole("menuitem", { name: "OpenCode" }).click();
+  await p.getByRole("button", { name: "Avvia l'agente" }).click({ timeout: 5000 });
+  // The Terminale of a production server may ask too.
+  const tab = p.getByText("agente - demo produzione", { exact: true }).first();
+  for (let i = 0; i < 10 && !(await tab.isVisible()); i++) {
+    await p.waitForTimeout(400);
+    if (await p.locator("[data-dialog]:visible").count()) await p.keyboard.press("Enter");
+  }
+  await tab.waitFor({ timeout: 3000 });
 });
 await step("terminale di un agente: linguetta «agente - <server>»", async () => {
   await p.evaluate(async () => {

@@ -85,7 +85,7 @@ const MIN_PANE = 420;
 type Tool = "dashboard" | "multi" | "multicmd" | "procedures" | "diff" | "datadiff" | "profiles" | "prodlog" | "help" | "settings" | "home" | "local" | "passwords" | "notes" | "prompts" | "assistance" | "news" | "mcp" | "projects";
 type View =
   | { mode: "edit"; conn: ConnectionConfig; copyFrom?: string }
-  | { mode: "server"; server: ServerConfig; copyFrom?: string; focus?: "brave" }
+  | { mode: "server"; server: ServerConfig; copyFrom?: string; focus?: "brave" | "agents" }
   /** `id`: a server (each pane shows one server, on the section remembered for it). */
   | { mode: "workspace"; id: string }
   | { mode: "tool"; tool: Tool }
@@ -1442,7 +1442,7 @@ export default function App() {
     });
   }, [select]);
 
-  const editServer = (id: string, focus?: "brave") => {
+  const editServer = (id: string, focus?: "brave" | "agents") => {
     const srv = rawServers.find((x) => x.id === id);
     if (srv) setView({ mode: "server", server: srv, focus });
   };

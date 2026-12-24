@@ -36,6 +36,8 @@ L'accesso è **spento** per ogni server: si attiva in **Server → Agenti → Ac
 
 Nel **Terminale** del server, pulsante **Agente**: in cima, sotto **Su questo Mac**, c'è **Claude Code del Mac**; sotto **Sul server · sola lettura** Skipper cerca sul server OpenCode, Codex e Claude Code e mostra la versione trovata. Scegline uno (sui server di produzione Skipper chiede conferma): l'agente lavora sull'app Laravel scelta nel menu accanto ad **Artisan**, se il server ne ha più di una. Si apre un nuovo terminale (in tmux, se lo usi per quel server) con il comando già scritto, e l'agente parte.
 
+**Più in fretta**: tasto destro sul server nella barra laterale → **Avvia agente**, e scegli dall'elenco, dove c'è anche **Nuova indagine…**. Qui Skipper non cerca prima gli agenti installati, quindi l'elenco si apre subito, e l'agente lavora sulla prima app del server. Per un'altra app, le versioni o l'installazione usa il pulsante **Agente** del Terminale. Se l'accesso degli agenti è spento, la voce apre il modulo del server sulla casella da attivare.
+
 **Claude Code del Mac** c'è sempre: il Claude Code installato sul tuo Mac lavora sul server attraverso Skipper (vedi [Claude Code del Mac](#claude-code-del-mac)). Basta l'accesso degli agenti.
 
 ![Il menu Agente: le versioni trovate sul server, Aggiorna e Installa](img/agenti-menu.jpg)

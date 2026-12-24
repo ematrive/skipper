@@ -11,10 +11,10 @@ import { useActive } from "../../lib/active";
 import { usePaneSize } from "../../lib/colwidths";
 import { ContextMenu, type MenuItem } from "../../lib/ContextMenu";
 import { confirmDialog } from "../../lib/dialog";
-import { confirmProd } from "../../lib/prodConfirm";
 import { openHelp } from "../../lib/help";
 import { FileDiff } from "./FileDiff";
 import { openInvestigation } from "../agents/InvestigationDialog";
+import { launchOnServer } from "./agentStart";
 import { startOnMac } from "./BravePanel";
 import { braveOn, useBrave } from "../../lib/brave";
 
@@ -49,21 +49,10 @@ export function AgentButton({
   };
 
   const start = async (agent: string) => {
-    // Before opening anything: a cancel leaves no session nor token behind.
-    if (
-      conn.production &&
-      !(await confirmProd({
-        action: `Avviare ${NAMES[agent] ?? agent}`,
-        target: conn.name,
-        detail: `${NAMES[agent] ?? agent} avrà accesso in sola lettura a database, Redis, MQTT e InfluxDB del server (quelli disponibili agli agenti). Ogni chiamata va nel registro produzione; i dati personali sono mascherati dove impostato.\n\nL'agente ha comunque la shell del server con i permessi dell'utente SSH.`,
-        button: "Avvia l'agente",
-      }))
-    )
-      return;
     setBusy(true);
     try {
-      const l = await agentApi.launch(conn.id, agent, conn.appPath);
-      onLaunch(l.command, l.id);
+      const l = await launchOnServer(conn, agent);
+      if (l) onLaunch(l.command, l.id);
     } catch (e) {
       onError(toAppError(e).message);
     } finally {

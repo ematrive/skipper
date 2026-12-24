@@ -9,6 +9,9 @@
 }
 
 html, body, #root { height: 100%; }
+/* Only the panes scroll: with some mice the wheel, past the end of a pane, drags the whole document up
+   (WebKit's elastic overscroll) and leaves a dark band below. Not in the menu bar panel, which scrolls. */
+html.app-window, html.app-window body { overflow: hidden; overscroll-behavior: none; }
 body {
   @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
   font-size: 13px;

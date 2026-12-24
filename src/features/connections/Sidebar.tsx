@@ -2,7 +2,7 @@ import { ArrowLeft, LifeBuoy, FolderGit2, Home, KeyRound, MessageSquareText, Not
 import { tunnelApi, useActiveTunnels } from "../../lib/tunnels";
 import { setSetting, useSettings } from "../../lib/settings";
 import { addFolder, addItem, cleanUrl, editFolder, editItem, isHidden, isItemsFolder, isShortcut, itemOf, MCP_GROUP, normalizeLayout, placeGroup, placeTool, removeFolder, removeItem, setHidden, toolGroup, WEB_GROUP, type Shortcut, type SidebarFolder, type SidebarItem, type SidebarLayout } from "../../lib/sidebarLayout";
-import { navigate } from "../../lib/nav";
+import { agentTabTitle, navigate } from "../../lib/nav";
 import { loadRecent, RECENT_CHANGED } from "../../lib/session";
 import { filterLabel, groupShown, NO_GROUP, normalizePrefs, orderGroups, orderServers, passesFilter, placeGroupName, placeServer, toggleHiddenGroup, type ServerFilter, type ServerListPrefs, type ServerSort } from "../../lib/serverList";
 import { termApi } from "../terminal/termApi";
@@ -15,12 +15,13 @@ import { toggleChat } from "../ai/chatStore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { markVersionSeen, openHelp, showTour, useUnseenVersion } from "../../lib/help";
 import { tourFor } from "../help/tour";
-import { agentsAllowed, braveApi, formatWhen, serverConn, toAppError, toolsApi, type ConnectionConfig, type DbKind, type ServerConfig } from "../../lib/api";
+import { AGENT_NAMES, agentsAllowed, braveApi, formatWhen, serverConn, toAppError, toolsApi, type ConnectionConfig, type DbKind, type ServerConfig } from "../../lib/api";
 import { setTheme, useTheme, type Theme } from "../../lib/theme";
 import { TeamSettings } from "../team/TeamSettings";
 import { syncTeam, useTeam, type TeamState } from "../team/team";
 import { braveOn, braveTitle, useBrave } from "../../lib/brave";
 import { extendGrant, offerReport, openBrave, openBraveReport, startOnMac } from "../terminal/BravePanel";
+import { launchOnServer, SERVER_AGENTS } from "../terminal/agentStart";
 import { notify } from "../../lib/notify";
 import { teamInvestigationsTitle, useTeamInvestigations } from "../../lib/teamInvestigations";
 import { useHelpdesk, waiting as helpdeskWaiting } from "../../lib/helpdesk";
@@ -62,8 +63,8 @@ interface Props {
   onConnect: (id: string) => void;
   onNewServer: (group?: string) => void;
   onNewResource: (serverId: string) => void;
-  /** `focus: "brave"` opens the form at «Modalità brave». */
-  onEditServer: (id: string, focus?: "brave") => void;
+  /** `focus` opens the form at «Modalità brave» or at «Accesso degli agenti». */
+  onEditServer: (id: string, focus?: "brave" | "agents") => void;
   onEditResource: (id: string) => void;
   onDuplicateServer: (id: string) => void;
   onDuplicateResource: (id: string) => void;
@@ -680,6 +681,30 @@ export function Sidebar(props: Props) {
       });
     },
   });
+  /** «Avvia agente» in the server's menu: the agents of the Terminale's «Agente» button, without
+   *  looking for them on the server (the menu opens at once), or the form when the access is off. */
+  const agentItems = (s: ServerConfig): MenuItem[] => {
+    if (!s.agents) return [{ label: "Avvia agente…", hint: "Da abilitare nel modulo del server: Accesso degli agenti", onClick: () => props.onEditServer(s.id, "agents") }];
+    const run = (what: string, p: Promise<unknown>) => void p.catch((e) => notify(`${what}: ${toAppError(e).message}`, "err"));
+    const onServer = async (agent: string) => {
+      const l = await launchOnServer(serverConn(s), agent);
+      if (l) navigate({ type: "terminal", connId: s.id, command: l.command, agentSession: l.id, title: agentTabTitle(s.name) });
+    };
+    return [
+      {
+        label: "Avvia agente",
+        children: [
+          { header: "Su questo Mac" },
+          { label: "Claude Code del Mac", hint: "Gira su questo Mac e raggiunge il server tramite Skipper: i comandi che non sono letture li approvi tu", onClick: () => run("Claude Code del Mac", startOnMac(serverConn(s), !!braveOn(brave, s.id))) },
+          "sep",
+          { header: "Sul server · sola lettura" },
+          ...SERVER_AGENTS.map((a) => ({ key: a, label: AGENT_NAMES[a], hint: "Deve essere installato sul server: versioni e installazione nel pulsante Agente del Terminale", onClick: () => run(AGENT_NAMES[a], onServer(a)) })),
+          "sep",
+          { label: "Nuova indagine…", hint: "La mail e gli screenshot del cliente: l'agente parte con il brief già pronto", onClick: () => openInvestigation({ serverId: s.id }) },
+        ],
+      },
+    ];
+  };
   /** «Modalità brave» in the server's menu: the window, the quick actions while sudo is on, or
    *  the form at «Modalità brave» when it isn't enabled for the server. */
   const braveItems = (s: ServerConfig): MenuItem[] => {
@@ -720,7 +745,7 @@ export function Sidebar(props: Props) {
       items: [
         { header: s.name },
         { label: "Panoramica", onClick: () => props.onServerTool(s.id, "home") },
-        ...(s.ssh ? braveItems(s) : []),
+        ...(s.ssh ? [...agentItems(s), ...braveItems(s)] : []),
         ...(tunnelsOn.some((t) => t.serverId === s.id)
           ? [
               {
